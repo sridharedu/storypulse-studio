@@ -1,0 +1,380 @@
+{
+  "skeleton": "mixamorig",
+  "fps": 24,
+  "actions": {
+    "Cautious Backward Walk": {
+      "file": "actions/Cautious Backward Walk.glb",
+      "path": "actions/Cautious Backward Walk.glb",
+      "duration": 8.133,
+      "durationSec": 8.133,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 2.902,
+      "naturalSpeedMps": 0.357
+    },
+    "Fast Run": {
+      "file": "actions/Fast Run.glb",
+      "path": "actions/Fast Run.glb",
+      "duration": 0.517,
+      "durationSec": 0.517,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 3.017,
+      "naturalSpeedMps": 5.836
+    },
+    "Hiding": {
+      "file": "actions/Hiding.glb",
+      "path": "actions/Hiding.glb",
+      "duration": 1.533,
+      "durationSec": 1.533,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.285,
+      "naturalSpeedMps": 0.186
+    },
+    "Injured Run": {
+      "file": "actions/Injured Run.glb",
+      "path": "actions/Injured Run.glb",
+      "duration": 0.617,
+      "durationSec": 0.617,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 1.564,
+      "naturalSpeedMps": 2.535
+    },
+    "Jumping": {
+      "file": "actions/Jumping.glb",
+      "path": "actions/Jumping.glb",
+      "duration": 1.883,
+      "durationSec": 1.883,
+      "fps": 24,
+      "layer": "base",
+      "loop": false,
+      "strideMeters": 0.264,
+      "naturalSpeedMps": 0.14,
+      "phases": {
+        "takeoff": 0.18,
+        "apex": 0.5,
+        "land": 0.82
+      }
+    },
+    "Laughing": {
+      "file": "actions/Laughing.glb",
+      "path": "actions/Laughing.glb",
+      "duration": 10.383,
+      "durationSec": 10.383,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.0,
+      "naturalSpeedMps": 0.0
+    },
+    "Male Action Pose": {
+      "file": "actions/Male Action Pose.glb",
+      "path": "actions/Male Action Pose.glb",
+      "duration": 0.017,
+      "durationSec": 0.017,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.0,
+      "naturalSpeedMps": 0.0
+    },
+    "Run Look Back": {
+      "file": "actions/Run Look Back.glb",
+      "path": "actions/Run Look Back.glb",
+      "duration": 2.217,
+      "durationSec": 2.217,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 4.189,
+      "naturalSpeedMps": 1.889
+    },
+    "Run Strafing Jump": {
+      "file": "actions/Run Strafing Jump.glb",
+      "path": "actions/Run Strafing Jump.glb",
+      "duration": 0.983,
+      "durationSec": 0.983,
+      "fps": 24,
+      "layer": "base",
+      "loop": false,
+      "strideMeters": 2.822,
+      "naturalSpeedMps": 2.871,
+      "phases": {
+        "takeoff": 0.18,
+        "apex": 0.5,
+        "land": 0.82
+      }
+    },
+    "Run To Dive": {
+      "file": "actions/Run To Dive.glb",
+      "path": "actions/Run To Dive.glb",
+      "duration": 1.183,
+      "durationSec": 1.183,
+      "fps": 24,
+      "layer": "base",
+      "loop": false,
+      "strideMeters": 4.409,
+      "naturalSpeedMps": 3.727
+    },
+    "Running Backward": {
+      "file": "actions/Running Backward.glb",
+      "path": "actions/Running Backward.glb",
+      "duration": 0.567,
+      "durationSec": 0.567,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 1.916,
+      "naturalSpeedMps": 3.379
+    },
+    "Running Jump": {
+      "file": "actions/Running Jump.glb",
+      "path": "actions/Running Jump.glb",
+      "duration": 0.9,
+      "durationSec": 0.9,
+      "fps": 24,
+      "layer": "base",
+      "loop": false,
+      "strideMeters": 4.453,
+      "naturalSpeedMps": 4.948,
+      "phases": {
+        "takeoff": 0.18,
+        "apex": 0.5,
+        "land": 0.82
+      }
+    },
+    "Running Up Stairs": {
+      "file": "actions/Running Up Stairs.glb",
+      "path": "actions/Running Up Stairs.glb",
+      "duration": 0.583,
+      "durationSec": 0.583,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.521,
+      "naturalSpeedMps": 0.894
+    },
+    "Sitting Laughing": {
+      "file": "actions/Sitting Laughing.glb",
+      "path": "actions/Sitting Laughing.glb",
+      "duration": 8.317,
+      "durationSec": 8.317,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.0,
+      "naturalSpeedMps": 0.0
+    },
+    "Slow Run": {
+      "file": "actions/Slow Run.glb",
+      "path": "actions/Slow Run.glb",
+      "duration": 0.717,
+      "durationSec": 0.717,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 2.295,
+      "naturalSpeedMps": 3.201
+    },
+    "Standard Walk": {
+      "file": "actions/Standard Walk.glb",
+      "path": "actions/Standard Walk.glb",
+      "duration": 1.167,
+      "durationSec": 1.167,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.766,
+      "naturalSpeedMps": 0.656
+    },
+    "walk": {
+      "file": "actions/walk.glb",
+      "path": "actions/walk.glb",
+      "duration": 1.167,
+      "durationSec": 1.167,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.766,
+      "naturalSpeedMps": 0.656
+    },
+    "slow_run": {
+      "file": "actions/slow_run.glb",
+      "path": "actions/slow_run.glb",
+      "duration": 0.717,
+      "durationSec": 0.717,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 2.295,
+      "naturalSpeedMps": 3.201
+    },
+    "run": {
+      "file": "actions/run.glb",
+      "path": "actions/run.glb",
+      "duration": 0.517,
+      "durationSec": 0.517,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 3.017,
+      "naturalSpeedMps": 5.836
+    },
+    "injured_run": {
+      "file": "actions/injured_run.glb",
+      "path": "actions/injured_run.glb",
+      "duration": 0.617,
+      "durationSec": 0.617,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 1.564,
+      "naturalSpeedMps": 2.535
+    },
+    "backward_walk": {
+      "file": "actions/backward_walk.glb",
+      "path": "actions/backward_walk.glb",
+      "duration": 8.133,
+      "durationSec": 8.133,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 2.902,
+      "naturalSpeedMps": 0.357
+    },
+    "run_backward": {
+      "file": "actions/run_backward.glb",
+      "path": "actions/run_backward.glb",
+      "duration": 0.567,
+      "durationSec": 0.567,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 1.916,
+      "naturalSpeedMps": 3.379
+    },
+    "jump_base": {
+      "file": "actions/jump_base.glb",
+      "path": "actions/jump_base.glb",
+      "duration": 1.883,
+      "durationSec": 1.883,
+      "fps": 24,
+      "layer": "base",
+      "loop": false,
+      "strideMeters": 0.264,
+      "naturalSpeedMps": 0.14,
+      "phases": {
+        "takeoff": 0.18,
+        "apex": 0.5,
+        "land": 0.82
+      }
+    },
+    "running_jump": {
+      "file": "actions/running_jump.glb",
+      "path": "actions/running_jump.glb",
+      "duration": 0.9,
+      "durationSec": 0.9,
+      "fps": 24,
+      "layer": "base",
+      "loop": false,
+      "strideMeters": 4.453,
+      "naturalSpeedMps": 4.948,
+      "phases": {
+        "takeoff": 0.18,
+        "apex": 0.5,
+        "land": 0.82
+      }
+    },
+    "hiding": {
+      "file": "actions/hiding.glb",
+      "path": "actions/hiding.glb",
+      "duration": 1.533,
+      "durationSec": 1.533,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.285,
+      "naturalSpeedMps": 0.186
+    },
+    "upper_look_back": {
+      "file": "actions/upper_look_back.glb",
+      "path": "actions/upper_look_back.glb",
+      "duration": 2.217,
+      "durationSec": 2.217,
+      "fps": 24,
+      "layer": "upper",
+      "loop": true,
+      "strideMeters": 4.189,
+      "naturalSpeedMps": 1.889,
+      "upperBodyOnly": true,
+      "boneMask": [
+        "mixamorigSpine1",
+        "mixamorigSpine2",
+        "mixamorigNeck",
+        "mixamorigHead",
+        "mixamorigRightShoulder",
+        "mixamorigRightArm",
+        "mixamorigRightForeArm",
+        "mixamorigRightHand",
+        "mixamorigLeftShoulder",
+        "mixamorigLeftArm",
+        "mixamorigLeftForeArm",
+        "mixamorigLeftHand"
+      ]
+    },
+    "laughing": {
+      "file": "actions/laughing.glb",
+      "path": "actions/laughing.glb",
+      "duration": 10.383,
+      "durationSec": 10.383,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.0,
+      "naturalSpeedMps": 0.0
+    },
+    "idle_shiver": {
+      "file": "actions/idle_shiver.glb",
+      "path": "actions/idle_shiver.glb",
+      "duration": 2.0,
+      "durationSec": 2.0,
+      "fps": 24,
+      "layer": "base",
+      "loop": true,
+      "strideMeters": 0.0,
+      "naturalSpeedMps": 0.0
+    },
+    "upper_torch_sweep": {
+      "file": "actions/upper_torch_sweep.glb",
+      "path": "actions/upper_torch_sweep.glb",
+      "duration": 2.0,
+      "durationSec": 2.0,
+      "fps": 24,
+      "layer": "upper",
+      "loop": true,
+      "strideMeters": 0.0,
+      "naturalSpeedMps": 0.0,
+      "upperBodyOnly": true,
+      "boneMask": [
+        "mixamorigSpine1",
+        "mixamorigSpine2",
+        "mixamorigNeck",
+        "mixamorigHead",
+        "mixamorigRightShoulder",
+        "mixamorigRightArm",
+        "mixamorigRightForeArm",
+        "mixamorigRightHand",
+        "mixamorigLeftShoulder",
+        "mixamorigLeftArm",
+        "mixamorigLeftForeArm",
+        "mixamorigLeftHand"
+      ]
+    }
+  }
+}

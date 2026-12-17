@@ -1,0 +1,7 @@
+## Why We Migrated From v1 (Anti-Patterns Never to Repeat)
+We retired our previous 2D HTML/SVG/Canvas pipeline (`v1`) and started `storypulse-studio` from scratch to eliminate five specific failures. Do NOT reintroduce any of these patterns:
+1. **No Coded Nature or Stick-Figure Primitives:** v1 drew trees, bushes, puddles, and limbs with raw SVG/Canvas geometry and CSS radial gradients, which looked flat and artificial. **v2 uses painted 5-plane transparent PNG biomes, real flipped-camera puddle reflections, and Blender/Mixamo `.glb` 3D silhouettes.**
+2. **No Rigid Tweens or Foot Sliding:** v1 used manual `Math.sin()` limb rotations and uncoupled X-translation, causing noodle limbs and sliding feet. **v2 uses stride-locked `.glb` motion clips, upper-body bone masks, and a reusable `CharacterActor` API.**
+3. **No Single-Scene Hardcoding:** v1 coupled rendering code to one episode, making Scene 2 a full rewrite. **v2 strictly separates `engine/` (write once), `assets/` (reuse forever), and `scenes/*.json` (swap per episode).**
+4. **No Blind SSML `<break>` Timing:** v1 relied on guessed pauses across separate audio tracks, causing dropped dialogue and out-of-sync cues. **v2 is audio-first: individual WAV cues generate `master_audio.wav` + 24fps `audio_envelope.json` to drive camera shake, lighting, and creature motion.**
+5. **No Blind Full-Video Renders:** v1 wasted time rendering full MP4s to spot visual bugs. **v2 validates every milestone with keyframe screenshots saved to `validation/` first.**

@@ -1,0 +1,28 @@
+{
+  "id": "raju",
+  "displayName": "Raju",
+  "heightMeters": 1.62,
+  "silhouetteVariant": "boy_scarf_torch",
+  "proportions": {
+    "scaleX": 0.96,
+    "scaleY": 0.94,
+    "scaleZ": 0.96
+  },
+  "accessories": {
+    "skirt": false,
+    "ponytail": false,
+    "scarf": true,
+    "flashlightHand": "mixamorigRightHand"
+  },
+  "eyes": {
+    "color": "#eef5ff",
+    "radius": 0.022,
+    "bloom": 0.35,
+    "offset": [
+      0.042,
+      0.035,
+      0.105
+    ],
+    "separation": 0.056
+  }
+}

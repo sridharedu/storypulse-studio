@@ -1,0 +1,10 @@
+{
+  "shoulderHeightMeters": 0.85,
+  "fps": 24,
+  "actions": [
+    "prowl",
+    "halt_snarl",
+    "howl_talk",
+    "pounce"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "child",
+  "displayName": "Village Child",
+  "heightMeters": 1.38,
+  "silhouetteVariant": "neutral",
+  "proportions": {
+    "scaleX": 0.8,
+    "scaleY": 0.8,
+    "scaleZ": 0.8
+  },
+  "accessories": {
+    "skirt": false,
+    "ponytail": false,
+    "scarf": false,
+    "flashlightHand": null
+  },
+  "eyes": {
+    "color": "#eef5ff",
+    "radius": 0.022,
+    "bloom": 0.35,
+    "offset": [
+      0.038,
+      0.032,
+      0.098
+    ],
+    "separation": 0.052
+  }
+}

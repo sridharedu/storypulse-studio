@@ -1,0 +1,43 @@
+{
+  "fps": 24,
+  "durationSec": 115.0,
+  "primaryStem": {
+    "file": "primary_teaser_120s.wav"
+  },
+  "dialogue": [
+    { "speaker": "narrator", "startSec": 2.0,  "endSec": 6.6,   "srcStart": 4.0,  "srcEnd": 8.6,  "gain": 0.25, "duck": true },
+    { "speaker": "meena",    "startSec": 47.0, "endSec": 49.0,  "srcStart": 29.0, "srcEnd": 31.8, "gain": 0.22, "duck": true },
+    { "speaker": "raju",     "startSec": 49.0, "endSec": 51.0,  "srcStart": 31.8, "srcEnd": 34.0, "gain": 0.24, "duck": true },
+    { "speaker": "hound",    "startSec": 62.0, "endSec": 67.5,  "srcStart": 56.0, "srcEnd": 64.5, "gain": 0.26, "duck": true },
+    { "speaker": "narrator", "startSec": 99.0, "endSec": 105.0, "srcStart": 91.5, "srcEnd": 97.5, "gain": 0.25, "duck": true }
+  ],
+  "track2Bed": {
+    "ambNight": "ambience_night/amb_jungle_late_night_deep_loop.wav",
+    "ambHaunted": "ambience_night/amb_haunted_night_master_bed.wav",
+    "darkDrone": "ambience_night/amb_night_dark_drone_loop.wav"
+  },
+  "track3Foley": {
+    "windPass": "story_foley_sfx/sfx_night_wind_gust_pass.wav",
+    "leavesWalk": "human_and_walk/walk_forest_leaves_crunch.wav",
+    "singleStep": "human_and_walk/walk_forest_single_creak_step.wav",
+    "branchSnap": "story_foley_sfx/sfx_twig_bone_crack_snap.wav",
+    "crowsCaw": "story_foley_sfx/sfx_night_crows_caw.wav",
+    "heavySteps": "human_and_walk/walk_heavy_wood_steps.wav",
+    "creepingSteps": "human_and_walk/walk_creeping_approaching.wav",
+    "breathsLoop": "human_and_walk/human_breathing_close_nervous.wav",
+    "riserBuild": "story_foley_sfx/sfx_suspense_riser_build.wav"
+  },
+  "track4Score": {
+    "oldScore108": "track4_score_108s.wav",
+    "bizBaz": "Biz_Baz_Studio_-_Apprehensive_at_Best_c9087d9d.mp3",
+    "myuuTension": "Myuu - Tension Nonstop.mp3",
+    "dreadLoop": "suspense_music/bgm_suspense_tension_dread_loop.wav",
+    "heartbeat": "suspense_music/bgm_mystery_heartbeat_pulse_loop.wav",
+    "climaxStrings": "suspense_music/bgm_epic_climax_strings_cue.wav"
+  },
+  "envelopeWindows": {
+    "thunder_sfx": [[35.7, 38.6], [55.3, 57.9], [74.8, 77.8], [106.4, 107.6]],
+    "hound_voice": [[61.8, 67.8]],
+    "cobra_hiss": [[75.2, 80.2], [104.8, 106.9]]
+  }
+}

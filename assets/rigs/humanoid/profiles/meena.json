@@ -1,0 +1,28 @@
+{
+  "id": "meena",
+  "displayName": "Meena",
+  "heightMeters": 1.54,
+  "silhouetteVariant": "girl_skirt_pigtail",
+  "proportions": {
+    "scaleX": 0.88,
+    "scaleY": 0.895,
+    "scaleZ": 0.88
+  },
+  "accessories": {
+    "skirt": true,
+    "ponytail": true,
+    "scarf": true,
+    "flashlightHand": null
+  },
+  "eyes": {
+    "color": "#eef5ff",
+    "radius": 0.022,
+    "bloom": 0.35,
+    "offset": [
+      0.04,
+      0.034,
+      0.102
+    ],
+    "separation": 0.054
+  }
+}

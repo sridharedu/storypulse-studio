@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<speak version="1.1" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="te-IN">
+  <!-- =========================================================================
+       eeZstories — Horror Jungle Teaser (108.0s Story-Hook Cinema Cut)
+       Strictly synced 1:1 to user's 2-Speaker (~90s) Telugu Voice Recording
+       ("Generated Audio December 16, 2026 - 9_43PM.wav", 0.00s -> 89.20s),
+       sliced ONLY at dead silence valleys (rms <= 0.0004) with zero word
+       clipping and paced with horror pauses, foley, & dual-lunge climax.
+       Total Master Length: 108.00s (>= 100.0s requirement)
+       ========================================================================= -->
+
+  <!-- [0.00s - 9.80s] Cold Open, Canopy Spiderweb Crane, Cursed Boundary Stone & Puddle Macro -->
+  <break time="9800ms"/>
+
+  <!-- [9.80s - 23.58s] Cue 01 (Meena, src 0.000s -> 13.780s): Tattered Map & Temple Distance -->
+  <mark name="cue_01_meena_9.80"/>
+  <prosody rate="90%" pitch="+2st" volume="soft">
+    Raju... aa patha map chupinchina gudiki inka entha dooram? Ee adavi chusthunte naaku chala bhayanga undi... manam venakki vellipodama?
+  </prosody>
+
+  <!-- [23.58s - 27.10s] Sharp Banyan Limb Crack (23.65s), Mud Crash (24.45s) & 2 Startled Crows -->
+  <break time="3520ms"/>
+
+  <!-- [27.10s - 40.28s] Cue 02 (Raju, src 13.780s -> 26.960s): No Turning Back, Leaf Crunch, Halt & Scan -->
+  <mark name="cue_02_raju_27.10"/>
+  <prosody rate="95%" pitch="-1st" volume="soft">
+    Ippudu venakki velladam kudharadu Meena... aa rahasyam teliyakapothe manaku dikku ledu! Shh... aagu! Torch light atu veyi! Evaro manalni ventaduthunnattu undi!
+  </prosody>
+
+  <!-- [40.28s - 52.25s] Nervous Panting in Darkness (src 26.960s -> 38.930s): Bush Rustle (45.2s) & Blood-Red Eyes Macro (46.5s) -->
+  <break time="11970ms"/>
+
+  <!-- [52.25s - 60.78s] Cue 03 (Meena, src 38.930s -> 47.460s): Crimson Predator Eyes in Smoke -->
+  <mark name="cue_03_meena_52.25"/>
+  <prosody rate="102%" pitch="+4st" volume="medium">
+    Raju... aa chetla venaka... aa kallu! Rendu erraga merusthunnai... adi manushula kallu kaadu!
+  </prosody>
+
+  <!-- [60.78s - 62.55s] Heavy Paw Steps Emerging Through Right Thicket (Hound Stalk Entry) -->
+  <break time="1770ms"/>
+
+  <!-- [62.55s - 79.35s] Beast Growl + Cue 04 (Guardian Hound, src 47.460s -> 64.260s, -12st Sub-Harmonic) -->
+  <mark name="cue_04_dog_62.55"/>
+  <prosody rate="84%" pitch="-5st" volume="medium">
+    [Guttural Growl]... Raju... aa rahasya talupu teravadaniki vachara? Ee adaviki kavali mee pranalu... meeru eppatiki bayataki vellaleru!
+  </prosody>
+
+  <!-- [79.55s - 90.45s] Cue 05 (Raju, src 64.260s -> 75.160s): Panic Retreat & Flashlight Sputter-Tap -->
+  <mark name="cue_05_raju_79.55"/>
+  <prosody rate="104%" pitch="+1st" volume="loud">
+    Adi maatladuthondi! Meena... daani kalla loki chudaku... venakki naduvu, parigethaku!
+  </prosody>
+
+  <!-- [90.45s - 96.70s] Shivering Panic Breaths (src 75.160s -> 81.330s): Dutch-Tilt Cobra Archway Crawl & 96.20s Sakuga Strike Freeze -->
+  <break time="6250ms"/>
+
+  <!-- [96.70s - 104.57s] Cue 06 (Meena, src 81.330s -> 89.200s): Secret Path Blocked -> Breath-Hold Pincer Standoff -->
+  <mark name="cue_06_meena_96.70"/>
+  <prosody rate="108%" pitch="+5st" volume="x-loud">
+    Raju! Venaka chudu! Pedda King Cobra! Manam vethukuthunna dariki adde nilchundi... manam chikkukundam!
+  </prosody>
+
+  <!-- [104.57s - 108.00s] 3-Beat Climax: 3-Eye Void Blackout (104.58s) -> Dual-Lunge Lightning Strobe (105.45s) -> Hard Cut to Black (105.95s) -->
+  <break time="3430ms"/>
+</speak>
