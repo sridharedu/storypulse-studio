@@ -40,6 +40,9 @@ function studioStaticMount(): Plugin {
           fs.createReadStream(full).pipe(res);
           return;
         }
+        res.statusCode = 404;
+        res.end('Not Found');
+        return;
       }
     }
     next();
@@ -59,6 +62,16 @@ function studioStaticMount(): Plugin {
 export default defineConfig({
   publicDir: false,
   plugins: [studioStaticMount()],
+  server: {
+    host: '0.0.0.0',
+    port: 3000,
+    allowedHosts: true,
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: 3000,
+    allowedHosts: true,
+  },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

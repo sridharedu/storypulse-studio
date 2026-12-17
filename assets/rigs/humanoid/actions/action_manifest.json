@@ -25,8 +25,8 @@
       "naturalSpeedMps": 5.836
     },
     "Hiding": {
-      "file": "actions/Hiding.glb",
-      "path": "actions/Hiding.glb",
+      "file": "actions/hiding.glb",
+      "path": "actions/hiding.glb",
       "duration": 1.533,
       "durationSec": 1.533,
       "fps": 24,
@@ -63,8 +63,8 @@
       }
     },
     "Laughing": {
-      "file": "actions/Laughing.glb",
-      "path": "actions/Laughing.glb",
+      "file": "actions/laughing.glb",
+      "path": "actions/laughing.glb",
       "duration": 10.383,
       "durationSec": 10.383,
       "fps": 24,

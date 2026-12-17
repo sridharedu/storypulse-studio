@@ -1,0 +1,15 @@
+{
+  "name": "storypulse-studio",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "engine"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=storypulse-studio-engine",
+    "build": "npm run build --workspace=storypulse-studio-engine",
+    "preview": "npm run preview --workspace=storypulse-studio-engine",
+    "lint": "npm run lint --workspace=storypulse-studio-engine"
+  }
+}

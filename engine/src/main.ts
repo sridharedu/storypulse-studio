@@ -37,6 +37,9 @@ async function boot(): Promise<void> {
   let playing = true;
   let lastTs = performance.now();
 
+  scrubber.max = String(Math.max(0, runtime.clock.totalFrames - 1));
+  playBtn.textContent = playing ? 'Pause' : 'Play';
+
   const updateHud = () => {
     scrubber.value = String(curFrame);
     frameLabel.textContent = `${curFrame} / ${runtime.clock.totalFrames} (${(curFrame / 24).toFixed(2)}s)`;

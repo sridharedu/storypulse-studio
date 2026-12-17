@@ -1,0 +1,5 @@
+{
+  "name": "StoryPulse Studio",
+  "description": "eeZstories 2.5D Silhouette Engine built with Three.js WebGL2",
+  "requestFramePermissions": []
+}
