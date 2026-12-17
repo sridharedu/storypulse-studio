@@ -43,7 +43,7 @@ export function createLimboSilhouetteMaterial(overrides?: LimboUniformOverrides)
   };
 
   const material = new THREE.MeshBasicMaterial({
-    color: 0x050507,
+    color: 0x040406,
   });
 
   material.onBeforeCompile = (shader) => {
@@ -106,21 +106,21 @@ export function createLimboSilhouetteMaterial(overrides?: LimboUniformOverrides)
          vec3 V = normalize(vLimboViewDir);
          vec3 L = normalize(uLightDir);
 
-         // Ultra razor-thin outer contour rim (1px moonlight highlight, zero interior wash!)
+         // Razor-thin Fresnel outer silhouette contour ONLY (pow 5.0, <=0.15 normal, spikes to 1.4 on lightning)
          float ndv = max(dot(N, V), 0.0);
-         float fresnel = pow(1.0 - ndv, 9.5);
-         float lightMask = smoothstep(0.32, 0.90, dot(N, L));
-         float effectiveStrength = clamp(uRimStrength + uLightning * 0.85, 0.0, 1.35);
+         float fresnel = pow(1.0 - ndv, 5.0);
+         float lightMask = smoothstep(0.25, 0.90, dot(N, L));
+         float effectiveStrength = clamp(uRimStrength + uLightning * 1.10, 0.0, 1.45);
          float rim = fresnel * lightMask * effectiveStrength;
 
-         // Strictly pure pitch-black obsidian core (#050507) + controlled hairline outer rim
-         vec3 baseCol = vec3(0.0196, 0.0196, 0.0275);
-         vec3 litCol = baseCol + uRimColor * clamp(rim, 0.0, 0.48);
+         // 100% solid pitch-black obsidian (#040406) with zero diffuse/specular/joint wash
+         vec3 baseCol = vec3(0.0157, 0.0157, 0.0235);
+         vec3 litCol = baseCol + uRimColor * clamp(rim, 0.0, 0.55);
 
-         // Faint aerial depth blend only far in distance (keeps close silhouettes ink-black)
+         // Keep close cast ink-black; apply faint depth blend only far in distance
          float viewDist = length(cameraPosition - vLimboWorldPos);
-         float fogFactor = 1.0 - exp(-uFogDensity * max(0.0, viewDist - 30.0) * 0.25);
-         gl_FragColor.rgb = mix(litCol, uFogColor, clamp(fogFactor, 0.0, 0.22));
+         float fogFactor = 1.0 - exp(-uFogDensity * max(0.0, viewDist - 42.0) * 0.2);
+         gl_FragColor.rgb = mix(litCol, uFogColor, clamp(fogFactor, 0.0, 0.12));
          #include <dithering_fragment>`
       );
   };

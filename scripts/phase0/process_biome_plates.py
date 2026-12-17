@@ -65,13 +65,13 @@ def generate_sky_moon(out_path: Path) -> None:
     dist = np.sqrt(dx * dx + dy * dy)
 
     # Smooth radial falloff + subtle vertical horizon mist band
-    radial = np.exp(- (dist ** 1.65) * 1.85)
-    horizon_glow = np.exp(- ((y - 0.72) ** 2) / 0.045) * 0.22
-    t = np.clip(radial * 0.85 + horizon_glow, 0.0, 1.0)
+    radial = np.exp(- (dist ** 1.5) * 1.35)
+    horizon_glow = np.exp(- ((y - 0.70) ** 2) / 0.075) * 0.28
+    t = np.clip(radial * 0.88 + horizon_glow, 0.0, 1.0)
 
-    # Monochrome silver-grey palette (#090b0f outer void -> #6e7884 moonlit core)
-    c_dark = np.array([9.0, 11.0, 15.0], dtype=np.float32)
-    c_light = np.array([110.0, 120.0, 132.0], dtype=np.float32)
+    # Genuine Playdead LIMBO luminous silver-grey moonlight mist (#5a636d edges -> #9aa5b0 central clearing)
+    c_dark = np.array([90.0, 99.0, 109.0], dtype=np.float32)    # #5a636d
+    c_light = np.array([154.0, 165.0, 176.0], dtype=np.float32) # #9aa5b0
     rgb = c_dark[None, None, :] + (c_light - c_dark)[None, None, :] * t[..., None]
 
     # Deterministic 1-bit dither to eliminate 8-bit gradient banding
@@ -110,9 +110,9 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
     specs = [
-        ("L1_raw.png", "L1_far_trees.png", "#4b525a", 3.0),
-        ("L2_raw.png", "L2_mid_banyan_web.png", "#16191d", 1.2),
-        ("L3_raw.png", "L3_ground_rocks.png", "#08090b", 0.0),
+        ("L1_raw.png", "L1_far_trees.png", "#3a424b", 3.0),
+        ("L2_raw.png", "L2_mid_banyan_web.png", "#0e1014", 1.2),
+        ("L3_raw.png", "L3_ground_rocks.png", "#050507", 0.0),
         ("L4_raw.png", "L4_fg_roots_ferns.png", "#040406", 4.0),
     ]
     for raw_name, out_name, hex_col, blur in specs:

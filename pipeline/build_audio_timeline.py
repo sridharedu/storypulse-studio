@@ -184,6 +184,29 @@ def synth_heavy_rain(dur: float, seed: int = 2026) -> np.ndarray:
     return np.stack([rain_l + drops, rain_r + drops * 0.8], axis=1)
 
 
+def synth_sub_heartbeat(dur: float = 25.0) -> np.ndarray:
+    """Deep muffled < 80 Hz sub-bass lub-dub thump (ZERO sharp wooden-block clicks!)."""
+    n = int(dur * SR)
+    out = np.zeros(n, dtype=np.float32)
+    beat_period = 0.92
+    t_beat = 0.0
+    while t_beat + 0.45 < dur:
+        for delay, f_start, f_end, amp in ((0.0, 58.0, 34.0, 0.72), (0.24, 48.0, 30.0, 0.48)):
+            i0 = int((t_beat + delay) * SR)
+            m = int(0.18 * SR)
+            if i0 + m < n:
+                lt = np.linspace(0.0, 0.18, m, dtype=np.float32)
+                freq = f_start + (f_end - f_start) * (lt / 0.18)
+                phase = 2.0 * math.pi * np.cumsum(freq) / SR
+                thump = np.sin(phase) * np.sin((lt / 0.18) * math.pi) * np.exp(-lt * 10.0) * amp
+                out[i0 : i0 + m] += thump.astype(np.float32)
+        t_beat += beat_period
+    # Gentle low-pass smoothing (< 80 Hz warmth, zero clicks)
+    kern = np.ones(420, dtype=np.float32) / 420.0
+    smooth = np.convolve(out, kern, mode="same") * 1.45
+    return np.stack([smooth, smooth], axis=1)
+
+
 def synth_low_cello_tail(dur: float = 8.0) -> np.ndarray:
     """Single ominous low bowed cello note fading cleanly to silence during Shot 12 outro."""
     n = int(dur * SR)
@@ -390,9 +413,8 @@ def main() -> None:
         add_clip(track4, biz_baz, 0.0, gain=0.72, fade_in=1.2, fade_out=3.0, max_dur=62.0)
     if myuu is not None:
         add_clip(track4, myuu, 42.0, gain=0.82, fade_in=3.0, fade_out=0.15, max_dur=65.0)
-    if heartbeat is not None:
-        hb_len = int((107.0 - 82.5) * SR)
-        track4[int(82.5 * SR) : int(82.5 * SR) + hb_len] += tile_crossfade(heartbeat, hb_len, 0.8) * 0.88
+    # Beat/heartbeat replaced cleanly with soft < 80 Hz sub-bass thump (zero wooden-block clicks!)
+    add_clip(track4, synth_sub_heartbeat(24.5), 82.5, gain=0.52, fade_in=1.2, fade_out=0.10, max_dur=24.5)
     if climax_str is not None:
         add_clip(track4, climax_str, 86.0, gain=0.78, fade_in=2.5, fade_out=0.10, max_dur=21.0)
 

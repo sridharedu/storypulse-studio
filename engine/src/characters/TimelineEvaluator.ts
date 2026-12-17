@@ -96,8 +96,8 @@ export interface EvaluatedActorPose {
 
 const JUMP_SPECS: Record<string, { peak: number; dur: number }> = {
   lowJump: { peak: 0.45, dur: 0.55 },
-  jump: { peak: 0.95, dur: 0.75 },
-  highJump: { peak: 1.65, dur: 1.05 },
+  jump: { peak: 0.85, dur: 0.75 },
+  highJump: { peak: 0.85, dur: 0.90 },
 };
 
 const COMMAND_TO_CLIP: Record<CommandKind, string> = {
@@ -367,7 +367,8 @@ export class TimelineEvaluator {
 
     if (isJump) {
       baseAction = 'jump_base';
-      const peak = chosen.peakHeight ?? JUMP_SPECS[chosen.action]?.peak ?? 0.95;
+      const maxCap = chosen.action === 'lowJump' ? 0.45 : 0.85;
+      const peak = Math.min(maxCap, chosen.peakHeight ?? JUMP_SPECS[chosen.action]?.peak ?? 0.85);
       yOffset = 4.0 * peak * u * (1.0 - u);
       const clipDur = Math.max(0.1, getClipDuration('jump_base'));
       baseTime = clamp(u, 0, 0.999) * clipDur;

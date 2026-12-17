@@ -51,6 +51,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Export 2K QHD MP4 master from StoryPulse Studio")
     parser.add_argument("--scene", default="ep01_forbidden_jungle")
     parser.add_argument("--frames", type=int, default=0, help="Frame count override (e.g., 120 for 5s test)")
+    parser.add_argument("--start-sec", type=float, default=0.0, help="Optional slice start time in seconds")
+    parser.add_argument("--end-sec", type=float, default=0.0, help="Optional slice end time in seconds")
+    parser.add_argument("--out", default="", help="Optional output MP4 path")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = parser.parse_args()
 
@@ -61,12 +64,26 @@ def main() -> None:
     width = 2560
     height = 1440
     fps = int(scene_json.get("fps", 24))
-    duration = float(scene_json.get("durationSec", 120.0))
-    total_frames = args.frames if args.frames > 0 else int(round(duration * fps))
+    duration = float(scene_json.get("durationSec", 115.0))
+    start_frame = max(0, int(round(args.start_sec * fps))) if args.start_sec > 0 else 0
+    if args.end_sec > args.start_sec:
+        end_frame = min(int(round(duration * fps)), int(round(args.end_sec * fps)))
+    elif args.frames > 0:
+        end_frame = min(int(round(duration * fps)), start_frame + args.frames)
+    else:
+        end_frame = int(round(duration * fps))
+    total_frames = max(1, end_frame - start_frame)
+    start_sec = start_frame / fps
+    slice_dur = total_frames / fps
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_mp4 = OUT_DIR / f"{args.scene}_2k.mp4"
-    ff_log = OUT_DIR / f"{args.scene}_ffmpeg_2k.log"
+    if args.out:
+        out_mp4 = Path(args.out)
+    elif args.end_sec > args.start_sec:
+        out_mp4 = OUT_DIR / f"{args.scene}_2k_{int(round(args.start_sec))}s_{int(round(args.end_sec))}s.mp4"
+    else:
+        out_mp4 = OUT_DIR / f"{args.scene}_2k.mp4"
+    ff_log = OUT_DIR / f"{out_mp4.stem}_ffmpeg.log"
 
     subprocess.run(["npm", "run", "build"], cwd=str(ENGINE_DIR), shell=True, check=True)
     server = subprocess.Popen(
@@ -80,7 +97,7 @@ def main() -> None:
     ff_cmd = [
         "ffmpeg", "-y",
         "-f", "image2pipe", "-vcodec", "png", "-r", str(fps), "-i", "-",
-        "-i", str(master_wav),
+        "-ss", f"{start_sec:.3f}", "-t", f"{slice_dur:.3f}", "-i", str(master_wav),
         "-map", "0:v:0", "-map", "1:a:0",
         "-c:v", "libx264", "-preset", "slow", "-crf", "15",
         "-pix_fmt", "yuv420p",
@@ -92,7 +109,7 @@ def main() -> None:
     ]
 
     try:
-        base_url = f"http://127.0.0.1:{args.port}/?scene={args.scene}&export=1"
+        base_url = f"http://127.0.0.1:{args.port}/?scene={args.scene}&export=1&gate=full"
         wait_for_server(base_url)
 
         with open(ff_log, "wb") as logf:
@@ -113,15 +130,15 @@ def main() -> None:
                 page.goto(base_url, wait_until="networkidle")
                 page.wait_for_function("window.__STORYPULSE_READY__ === true", timeout=30000)
 
-                for frame in range(total_frames):
+                for i, frame in enumerate(range(start_frame, end_frame)):
                     data_url = page.evaluate(
                         "f => { window.renderAtFrame(f); return document.querySelector('canvas').toDataURL('image/png'); }",
                         frame,
                     )
                     png_bytes = base64.b64decode(data_url.split(",", 1)[1])
                     proc.stdin.write(png_bytes)
-                    if frame % 120 == 0 or frame == total_frames - 1:
-                        print(f"2K Frame {frame + 1}/{total_frames} (t={frame / fps:.2f}s)", flush=True)
+                    if i % 120 == 0 or i == total_frames - 1:
+                        print(f"2K Frame {i + 1}/{total_frames} (global={frame}, t={frame / fps:.2f}s)", flush=True)
 
                 browser.close()
 

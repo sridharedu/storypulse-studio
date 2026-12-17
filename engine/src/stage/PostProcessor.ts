@@ -34,9 +34,9 @@ const LimboPostShader = {
       float g = texture2D(tGrain, vUv * vec2(5.0, 2.8125)).r - 0.5;
       col = clamp(col + g * (uGrainMix * 2.0), 0.0, 1.0);
 
-      // Soft radial vignette (dynamic 35% -> 65% in Shot 11)
+      // Gentle corner vignette preserving bright silver-grey central moonlight clearing
       vec2 d = (vUv - 0.5) * vec2(1.0, 0.85);
-      float vig = 1.0 - smoothstep(0.28, 0.86, length(d)) * uVignette;
+      float vig = 1.0 - smoothstep(0.42, 0.96, length(d)) * uVignette;
       col *= vig;
       col = mix(col, vec3(0.95, 0.97, 1.0), clamp(uWhiteout, 0.0, 1.0));
       col *= uFade;

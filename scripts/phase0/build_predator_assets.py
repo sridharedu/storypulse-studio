@@ -193,21 +193,21 @@ def build_procedural_king_cobra(out_glb: Path) -> None:
     bpy.context.collection.objects.link(body_obj)
     bm = bmesh.new()
 
-    # Cross-section radii: (rx_depth_profile, ry_lateral_width) across ctrl_pts[0..12]
+    # Cross-section radii: (rx_profile_width, ry_lateral_width) sculpted for dramatic iconic Cobra hood in 2.5D view
     radii_pts = [
-        (0.022, 0.022),  # 00 tail tip
-        (0.055, 0.055),  # 01 coil outer
-        (0.072, 0.072),  # 02 coil right
-        (0.082, 0.082),  # 03 coil back
-        (0.090, 0.092),  # 04 coil inner root
-        (0.088, 0.090),  # 05 lower S-neck
-        (0.086, 0.095),  # 06 mid trunk
-        (0.095, 0.125),  # 07 upper S-curve widening
-        (0.115, 0.215),  # 08 hood base flaring out!
-        (0.135, 0.285),  # 09 peak wide hood (also readable diagonally!)
-        (0.095, 0.120),  # 10 head crown
-        (0.072, 0.076),  # 11 brow/snout
-        (0.025, 0.036),  # 12 nose tip
+        (0.024, 0.024),  # 00 tail tip
+        (0.068, 0.068),  # 01 coil outer
+        (0.088, 0.088),  # 02 coil right
+        (0.098, 0.098),  # 03 coil back
+        (0.105, 0.105),  # 04 coil inner root
+        (0.096, 0.096),  # 05 lower S-neck
+        (0.098, 0.110),  # 06 mid rising trunk
+        (0.145, 0.180),  # 07 upper S-curve hood start
+        (0.265, 0.295),  # 08 hood lower flare (clearly wide in 2.5D X-profile too!)
+        (0.320, 0.360),  # 09 peak wide flared Cobra hood
+        (0.155, 0.165),  # 10 head crown
+        (0.085, 0.085),  # 11 brow/snout
+        (0.028, 0.036),  # 12 nose tip
     ]
 
     # Subdivide into smooth 48-ring loft along Catmull-Rom-like dense interpolation
@@ -247,19 +247,26 @@ def build_procedural_king_cobra(out_glb: Path) -> None:
 
     add_lofted_tube(bm, dense_rings, radial_segs=16)
 
-    # Side flared hood fins left/right attached visually around Spine_08..09 for unmistakable silhouette
+    # Sculpted curved flared hood wings angled both in profile (-X/+X) & depth (-Y/+Y) so Cobra reads unmistakably
     hood_rings_l = [
-        (Vector((-0.02, 0.11, 1.38)), Vector((0.1, 0.4, 0.8)), 0.045, 0.028),
-        (Vector((0.05, 0.25, 1.56)), Vector((0.05, 0.15, 0.9)), 0.075, 0.032),
-        (Vector((0.12, 0.18, 1.72)), Vector((0.2, -0.4, 0.6)), 0.048, 0.024),
+        (Vector((-0.06, 0.08, 1.32)), Vector((-0.25, 0.35, 0.85)), 0.065, 0.045),
+        (Vector((-0.20, 0.20, 1.54)), Vector((0.05, 0.10, 0.98)), 0.135, 0.058),
+        (Vector((-0.14, 0.18, 1.72)), Vector((0.35, -0.35, 0.65)), 0.082, 0.042),
     ]
     hood_rings_r = [
-        (Vector((-0.02, -0.11, 1.38)), Vector((0.1, -0.4, 0.8)), 0.045, 0.028),
-        (Vector((0.05, -0.25, 1.56)), Vector((0.05, -0.15, 0.9)), 0.075, 0.032),
-        (Vector((0.12, -0.18, 1.72)), Vector((0.2, 0.4, 0.6)), 0.048, 0.024),
+        (Vector((-0.06, -0.08, 1.32)), Vector((-0.25, -0.35, 0.85)), 0.065, 0.045),
+        (Vector((-0.20, -0.20, 1.54)), Vector((0.05, -0.10, 0.98)), 0.135, 0.058),
+        (Vector((-0.14, -0.18, 1.72)), Vector((0.35, 0.35, 0.65)), 0.082, 0.042),
     ]
-    add_lofted_tube(bm, hood_rings_l, radial_segs=10)
-    add_lofted_tube(bm, hood_rings_r, radial_segs=10)
+    hood_spine_fin = [
+        (Vector((-0.12, 0.0, 1.24)), Vector((-0.25, 0.0, 0.95)), 0.085, 0.055),
+        (Vector((-0.28, 0.0, 1.48)), Vector((0.0, 0.0, 1.0)), 0.155, 0.095),
+        (Vector((-0.24, 0.0, 1.69)), Vector((0.35, 0.0, 0.85)), 0.115, 0.075),
+        (Vector((-0.05, 0.0, 1.81)), Vector((0.75, 0.0, 0.45)), 0.060, 0.048),
+    ]
+    add_lofted_tube(bm, hood_rings_l, radial_segs=12)
+    add_lofted_tube(bm, hood_rings_r, radial_segs=12)
+    add_lofted_tube(bm, hood_spine_fin, radial_segs=12)
 
     # Hinged lower jaw + twin curved fangs + forked tongue
     jaw_rings = [
@@ -457,60 +464,87 @@ def build_procedural_black_wolf(out_glb: Path, manifest_path: Path) -> None:
     bpy.context.collection.objects.link(mesh_obj)
     bm = bmesh.new()
 
-    # Smooth organic torso -> neck -> muzzle spine loft
-    torso_rings = [
-        (Vector((-0.46, 0.0, 0.59)), Vector((1.0, 0.0, 0.08)), 0.135, 0.115),
-        (Vector((-0.24, 0.0, 0.60)), Vector((1.0, 0.0, 0.08)), 0.145, 0.125),
-        (Vector((0.02, 0.0, 0.62)),  Vector((1.0, 0.0, 0.12)), 0.165, 0.135),
-        (Vector((0.26, 0.0, 0.66)),  Vector((1.0, 0.0, 0.04)), 0.195, 0.155),
-        (Vector((0.46, 0.0, 0.67)),  Vector((0.9, 0.0, 0.45)), 0.165, 0.135),
-        (Vector((0.64, 0.0, 0.77)),  Vector((0.9, 0.0, 0.20)), 0.135, 0.115),
-        (Vector((0.76, 0.0, 0.78)),  Vector((1.0, 0.0, -0.10)), 0.115, 0.095),
-        (Vector((0.92, 0.0, 0.75)),  Vector((1.0, 0.0, -0.10)), 0.062, 0.056),
-        (Vector((0.98, 0.0, 0.74)),  Vector((1.0, 0.0, -0.10)), 0.032, 0.032),
+    # Sculpted anatomical canine wolf silhouette:
+    # deep ribcage, sloped shoulder hump, high tucked predatory waist, muscular haunches, lowered stalking head & angled legs!
+    torso_pts = [
+        (Vector((-0.48, 0.0, 0.62)), Vector((1.0, 0.0, 0.15)), 0.115, 0.105),   # pelvis / rump
+        (Vector((-0.34, 0.0, 0.67)), Vector((1.0, 0.0, 0.12)), 0.132, 0.115),   # muscular thigh haunch
+        (Vector((-0.14, 0.0, 0.71)), Vector((1.0, 0.0, -0.05)), 0.102, 0.095),  # SLIM TUCKED WAIST / LOIN
+        (Vector((0.08, 0.0, 0.67)),  Vector((1.0, 0.0, -0.18)), 0.148, 0.125),  # ribcage transition
+        (Vector((0.30, 0.0, 0.62)),  Vector((1.0, 0.0, -0.04)), 0.205, 0.150),  # DEEP CHEST + SHOULDER
+        (Vector((0.46, 0.0, 0.65)),  Vector((0.92, 0.0, 0.35)), 0.175, 0.132),  # shoulder neck base
+        (Vector((0.63, 0.0, 0.74)),  Vector((0.95, 0.0, 0.15)), 0.128, 0.105),  # lower predatory neck
+        (Vector((0.77, 0.0, 0.76)),  Vector((1.0, 0.0, -0.08)), 0.112, 0.092),  # skull brow
+        (Vector((0.95, 0.0, 0.72)),  Vector((1.0, 0.0, -0.12)), 0.056, 0.052),  # snout bridge
+        (Vector((1.04, 0.0, 0.70)),  Vector((1.0, 0.0, -0.12)), 0.026, 0.028),  # nose tip
     ]
-    add_lofted_tube(bm, torso_rings, radial_segs=16)
+    # Catmull-Rom dense smoothing along torso so spine & tucked belly are 100% organic (zero flat planes!)
+    dense_torso: list[tuple[Vector, Vector, float, float]] = []
+    for i in range(len(torso_pts) - 1):
+        p0, _, r0x, r0y = torso_pts[max(0, i - 1)]
+        p1, _, r1x, r1y = torso_pts[i]
+        p2, _, r2x, r2y = torso_pts[i + 1]
+        p3, _, r3x, r3y = torso_pts[min(len(torso_pts) - 1, i + 2)]
+        steps = 3
+        for s in range(steps + (1 if i == len(torso_pts) - 2 else 0)):
+            u = s / float(steps)
+            pos = 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u)
+            tang = 0.5 * ((-p0 + p2) + 2 * (2 * p0 - 5 * p1 + 4 * p2 - p3) * u + 3 * (-p0 + 3 * p1 - 3 * p2 + p3) * u * u)
+            if tang.length < 1e-4:
+                tang = p2 - p1
+            dense_torso.append((pos, tang, r1x + (r2x - r1x) * u, r1y + (r2y - r1y) * u))
+    add_lofted_tube(bm, dense_torso, radial_segs=18)
 
-    # Jaw + pointed canine ears + bushy tapered tail + 4 sleek legs
+    # Jaw + canine fangs + sharp swept-back wolf ears + curving tail + articulated bent legs with hocks!
     jaw_rings = [
-        (Vector((0.68, 0.0, 0.71)), Vector((1.0, 0.0, -0.12)), 0.045, 0.055),
-        (Vector((0.88, 0.0, 0.68)), Vector((1.0, 0.0, -0.05)), 0.026, 0.032),
+        (Vector((0.72, 0.0, 0.68)), Vector((1.0, 0.0, -0.14)), 0.044, 0.052),
+        (Vector((0.94, 0.0, 0.64)), Vector((1.0, 0.0, -0.06)), 0.022, 0.028),
     ]
     add_lofted_tube(bm, jaw_rings, radial_segs=10)
 
-    for ey in (0.065, -0.065):
+    for ey in (0.062, -0.062):
         ear_rings = [
-            (Vector((0.66, ey, 0.86)), Vector((-0.15, 0.0, 1.0)), 0.042, 0.030),
-            (Vector((0.63, ey * 1.15, 1.00)), Vector((-0.2, 0.0, 1.0)), 0.008, 0.006),
+            (Vector((0.70, ey, 0.85)), Vector((-0.28, 0.0, 1.0)), 0.045, 0.028),
+            (Vector((0.63, ey * 1.18, 1.02)), Vector((-0.32, 0.0, 1.0)), 0.006, 0.005),
         ]
         add_lofted_tube(bm, ear_rings, radial_segs=10)
 
     tail_rings = [
-        (Vector((-0.44, 0.0, 0.60)), Vector((-1.0, 0.0, -0.20)), 0.056, 0.052),
-        (Vector((-0.72, 0.0, 0.54)), Vector((-1.0, 0.0, -0.35)), 0.052, 0.046),
-        (Vector((-0.98, 0.0, 0.42)), Vector((-1.0, 0.0, -0.45)), 0.018, 0.016),
+        (Vector((-0.47, 0.0, 0.61)), Vector((-1.0, 0.0, -0.18)), 0.058, 0.050),
+        (Vector((-0.74, 0.0, 0.50)), Vector((-1.0, 0.0, -0.32)), 0.062, 0.052),
+        (Vector((-1.02, 0.0, 0.34)), Vector((-0.9, 0.0, -0.12)), 0.042, 0.036),
+        (Vector((-1.15, 0.0, 0.32)), Vector((-1.0, 0.0, 0.15)), 0.012, 0.012),
     ]
-    add_lofted_tube(bm, tail_rings, radial_segs=10)
+    add_lofted_tube(bm, tail_rings, radial_segs=12)
 
-    for sy in (0.115, -0.115):
+    # Distinct natural predatory stride stance (Front L/R & Rear L/R separated with clear hocks/elbows)
+    leg_defs = [
+        (0.115, 0.36, 0.28, 0.44, -0.38, -0.56, -0.44),   # Left side forward/back stride
+        (-0.115, 0.32, 0.22, 0.32, -0.42, -0.60, -0.48),  # Right side offset stride
+    ]
+    for sy, fx0, fx1, fx2, rx0, rx1, rx2 in leg_defs:
         fl_rings = [
-            (Vector((0.40, sy, 0.58)), Vector((-0.18, 0.0, -1.0)), 0.072, 0.064),
-            (Vector((0.35, sy, 0.31)), Vector((0.18, 0.0, -1.0)), 0.044, 0.042),
-            (Vector((0.40, sy, 0.00)), Vector((0.25, 0.0, -1.0)), 0.038, 0.036),
+            (Vector((fx0, sy, 0.54)), Vector((-0.26, 0.0, -1.0)), 0.078, 0.065),
+            (Vector((fx1, sy, 0.31)), Vector((0.45, 0.0, -1.0)), 0.042, 0.038),
+            (Vector((fx2, sy, 0.06)), Vector((0.35, 0.0, -1.0)), 0.032, 0.032),
+            (Vector((fx2 + 0.06, sy, 0.00)), Vector((0.80, 0.0, -0.55)), 0.026, 0.034),
         ]
         rl_rings = [
-            (Vector((-0.36, sy, 0.58)), Vector((-0.25, 0.0, -1.0)), 0.088, 0.072),
-            (Vector((-0.44, sy, 0.30)), Vector((0.18, 0.0, -1.0)), 0.046, 0.044),
-            (Vector((-0.39, sy, 0.00)), Vector((0.22, 0.0, -1.0)), 0.040, 0.038),
+            (Vector((rx0, sy, 0.58)), Vector((-0.45, 0.0, -1.0)), 0.098, 0.075),   # muscular thigh
+            (Vector((rx1, sy, 0.29)), Vector((0.35, 0.0, -1.0)), 0.046, 0.042),    # distinct backward hock!
+            (Vector((rx2, sy, 0.06)), Vector((0.28, 0.0, -1.0)), 0.034, 0.032),
+            (Vector((rx2 + 0.06, sy, 0.00)), Vector((0.80, 0.0, -0.55)), 0.026, 0.034),
         ]
         add_lofted_tube(bm, fl_rings, radial_segs=10)
         add_lofted_tube(bm, rl_rings, radial_segs=10)
 
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0004)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
     bm.to_mesh(mesh)
     bm.free()
+    mesh.validate(verbose=False)
 
     # Exact floor Z=0 & smooth shading
     zs = [v.co.z for v in mesh.vertices]
@@ -544,7 +578,7 @@ def build_procedural_black_wolf(out_glb: Path, manifest_path: Path) -> None:
         ebm.to_mesh(emesh)
         ebm.free()
         eobj.data.materials.append(eye_mat)
-        eobj.location = Vector((0.77, ey, 0.79 - zmin))
+        eobj.location = Vector((0.83, ey, 0.79 - zmin))
         bpy.context.view_layer.update()
         wxf = eobj.matrix_world.copy()
         eobj.parent = arm_obj

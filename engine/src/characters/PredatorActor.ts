@@ -34,12 +34,14 @@ export class PredatorActor {
   private cobraHoodL?: THREE.Object3D;
   private cobraHoodR?: THREE.Object3D;
   private cobraEyeGlow?: THREE.Sprite;
+  private cobraUniforms?: LimboMaterialUniforms;
 
   private houndGroup: THREE.Object3D | null = null;
   private houndMixer: THREE.AnimationMixer | null = null;
   private houndActions = new Map<string, THREE.AnimationAction>();
   private houndJaw?: THREE.Object3D;
   private houndEyeGlow?: THREE.Sprite;
+  private houndUniforms?: LimboMaterialUniforms;
 
   async load(registry: ActionRegistry, eyeGlowTex: THREE.Texture): Promise<void> {
     const [cobraGltf, houndGltf] = await Promise.all([
@@ -47,21 +49,34 @@ export class PredatorActor {
       registry.loadGlb('/assets/rigs/quadruped/hound_wolf.glb'),
     ]);
 
-    const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2e2e') });
+    const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#d62828') });
+    const stripAndAssign = (mesh: THREE.Mesh, mat: THREE.Material) => {
+      const oldMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const om of oldMats) {
+        if (om && om !== mat) {
+          const mAny = om as THREE.MeshStandardMaterial;
+          mAny.map?.dispose();
+          mAny.normalMap?.dispose();
+          mAny.roughnessMap?.dispose();
+          mAny.metalnessMap?.dispose();
+          om.dispose();
+        }
+      }
+      mesh.material = mat;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.frustumCulled = false;
+    };
 
     // 1. King Cobra
     const { material: cMat, uniforms: cUniforms } = createLimboSilhouetteMaterial();
+    this.cobraUniforms = cUniforms;
     this.uniformsList.push(cUniforms);
     this.cobraGroup = cobraGltf.scene;
     this.cobraGroup.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
         const mesh = o as THREE.Mesh;
-        if (mesh.name === 'eye_L' || mesh.name === 'eye_R') {
-          mesh.material = eyeMat;
-        } else {
-          mesh.material = cMat;
-        }
-        mesh.frustumCulled = false;
+        stripAndAssign(mesh, mesh.name === 'eye_L' || mesh.name === 'eye_R' ? eyeMat : cMat);
       }
     });
 
@@ -97,19 +112,13 @@ export class PredatorActor {
 
     // 2. Stalking Black Wolf (100% pure pitch-black obsidian silhouette)
     const { material: hMat, uniforms: hUniforms } = createLimboSilhouetteMaterial();
+    this.houndUniforms = hUniforms;
     this.uniformsList.push(hUniforms);
     this.houndGroup = houndGltf.scene;
     this.houndGroup.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
         const mesh = o as THREE.Mesh;
-        if (mesh.name === 'eye_L' || mesh.name === 'eye_R') {
-          mesh.material = eyeMat;
-        } else {
-          mesh.material = hMat;
-        }
-        mesh.castShadow = false;
-        mesh.receiveShadow = false;
-        mesh.frustumCulled = false;
+        stripAndAssign(mesh, mesh.name === 'eye_L' || mesh.name === 'eye_R' ? eyeMat : hMat);
       }
     });
 
@@ -220,7 +229,7 @@ export class PredatorActor {
         const crawlU = clamp((t - cobraTl.crawlStartT) / Math.max(0.1, cobraTl.rearT - cobraTl.crawlStartT), 0, 1);
         const cx = lerp(cobraTl.x0, cobraTl.x1, smoothstep(0, 1, crawlU));
         this.cobraGroup.position.set(cx, groundY(cx) - 0.10, 0.02);
-        this.cobraGroup.rotation.set(0, 0, 0);
+        this.cobraGroup.rotation.set(0, 0.34, 0); // subtle 3/4 turn toward camera so wide flared hood silhouette pops!
         this.cobraGroup.scale.setScalar(1.22 + cobraHissRms * 0.05 + lightningAmt * 0.02);
 
         this.cobraActions.forEach((a) => {
@@ -266,5 +275,24 @@ export class PredatorActor {
         }
       }
     }
+  }
+
+  getBeamHitTargets(): Array<{ pos: THREE.Vector3; uniforms: LimboMaterialUniforms; visible: boolean }> {
+    const res: Array<{ pos: THREE.Vector3; uniforms: LimboMaterialUniforms; visible: boolean }> = [];
+    if (this.cobraGroup && this.cobraUniforms) {
+      res.push({
+        pos: this.cobraGroup.position.clone().add(new THREE.Vector3(0, 1.2, 0)),
+        uniforms: this.cobraUniforms,
+        visible: this.cobraGroup.visible,
+      });
+    }
+    if (this.houndGroup && this.houndUniforms) {
+      res.push({
+        pos: this.houndGroup.position.clone().add(new THREE.Vector3(0, 0.55, 0)),
+        uniforms: this.houndUniforms,
+        visible: this.houndGroup.visible,
+      });
+    }
+    return res;
   }
 }

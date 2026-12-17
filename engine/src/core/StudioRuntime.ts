@@ -244,6 +244,7 @@ export class StudioRuntime {
 
     const camDef = biomeManifest.cameraDefaults;
     this.cameraRig = new CameraRig(16 / 9, camDef.centerY, camDef.cameraZ);
+    this.cameraRig.camera.layers.enableAll();
     this.cameraRig.setCues(this.screenplay.cameraCues);
 
     this.atmosphere = new AtmosphereSystem(fogTex, 450);
@@ -338,6 +339,7 @@ export class StudioRuntime {
     });
     this.outroCardMesh = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 4.75), cardMat);
     this.outroCardMesh.position.set(0, 1.48, 3.8);
+    this.outroCardMesh.layers.set(1); // Layer 1 only: strictly excluded from Layer 0 puddle reflections!
     this.outroCardMesh.visible = false;
     this.scene.add(this.outroCardMesh);
   }
@@ -408,7 +410,15 @@ export class StudioRuntime {
       return;
     }
 
-    this.scene.background = new THREE.Color('#050507');
+    this.scene.background = new THREE.Color('#040406');
+
+    // Spike L0 luminous silver-grey sky brightness cleanly during lightning flashes
+    const skyMesh = this.biomeLoader.planeMeshes.get('L0_sky');
+    if (skyMesh) {
+      const skyMat = skyMesh.material as THREE.MeshBasicMaterial;
+      const boost = 1.0 + lightningAmt * 0.95;
+      skyMat.color.setRGB(boost, boost, boost);
+    }
 
     const groundY = (x: number) => this.biomeLoader.getGroundY(x) - 0.12;
     const rajuState = this.raju.evaluateAt(t, groundY, 0.15, lightningAmt);
@@ -416,8 +426,21 @@ export class StudioRuntime {
 
     const { rimStrengthSpike } = this.cameraRig.evaluateAt(t, thunderRms, freezeImpact);
 
-    // Sync pure-LIMBO solid #050507 silhouettes with razor-thin moonlight contour (0.20 / 0.25 Shot 1)
-    const baseRim = t < 8.0 ? 0.25 : 0.20;
+    // Evaluate Cobra & Wolf first so flashlight beam alignment dynamically boosts hit predator rim-light
+    if (this.predators) {
+      this.predators.evaluateAt(
+        t,
+        groundY,
+        this.screenplay.houndTimeline,
+        this.screenplay.cobraTimeline,
+        cobraRms,
+        houndRms,
+        lightningAmt
+      );
+    }
+
+    // Pure-LIMBO obsidian silhouettes (#040406, max 0.14 normal rim -> spikes to 1.4+ on lightning)
+    const baseRim = 0.12;
     const allUniforms = [
       this.raju.uniforms,
       this.meena.uniforms,
@@ -432,10 +455,31 @@ export class StudioRuntime {
       baseRim
     );
     if (rimStrengthSpike > 1.2 && (lightningAmt > 0.15 || freezeImpact)) {
-      for (const u of allUniforms) u.uRimStrength.value = Math.max(u.uRimStrength.value, rimStrengthSpike);
+      for (const u of allUniforms) u.uRimStrength.value = Math.max(u.uRimStrength.value, Math.min(1.5, rimStrengthSpike));
     }
 
-    this.lightingRig.evaluateAt(rajuState.torchOrigin, rajuState.torchTarget, rajuState.torchPower, lightningAmt);
+    // Dynamically boost rim-light on whichever predator Raju's flashlight cone points toward
+    if (this.predators && rajuState.torchOrigin && rajuState.torchTarget && rajuState.torchPower > 0.05) {
+      const beamDir = rajuState.torchTarget.clone().sub(rajuState.torchOrigin).normalize();
+      for (const pred of this.predators.getBeamHitTargets()) {
+        if (!pred.visible) continue;
+        const toPred = pred.pos.clone().sub(rajuState.torchOrigin).normalize();
+        const align = Math.max(0, beamDir.dot(toPred));
+        if (align > 0.72) {
+          const hitStrength = ((align - 0.72) / 0.28) * 0.42 * rajuState.torchPower;
+          pred.uniforms.uRimStrength.value = Math.min(1.5, pred.uniforms.uRimStrength.value + hitStrength);
+        }
+      }
+    }
+
+    this.lightingRig.evaluateAt(
+      rajuState.torchOrigin,
+      rajuState.torchTarget,
+      rajuState.torchPower,
+      lightningAmt,
+      t,
+      this.cameraRig.camera.position.x
+    );
 
     // Weather Arc: 0% dry dead-still until 36.2s -> sudden 100% downpour (36.2-37.4s) -> 50% drizzle (83.0-107.0s)
     let rainIntensity = 0.0;
@@ -454,20 +498,7 @@ export class StudioRuntime {
       this.propAnimator.evaluateAt(t, lightningAmt);
     }
 
-    // Evaluate Cobra & Wolf deterministically via PredatorActor
-    if (this.predators) {
-      this.predators.evaluateAt(
-        t,
-        groundY,
-        this.screenplay.houndTimeline,
-        this.screenplay.cobraTimeline,
-        cobraRms,
-        houndRms,
-        lightningAmt
-      );
-    }
-
-    // Half-res puddle reflections before post-processing pass
+    // Half-res puddle reflections strictly on Layer 0 (never HUD/outro cards!)
     if (this.puddleReflector && this.opts.gateMode !== 'gate1') {
       this.puddleReflector.renderReflection(this.renderer, this.scene, this.cameraRig.camera, t, rainIntensity);
     }
@@ -476,13 +507,14 @@ export class StudioRuntime {
       this.outroCardMesh.visible = false;
     }
 
-    // Shot 11 tightening vignette (0.35 -> 0.65 during 98s-107s) + Lightning #4 2-frame whiteout at 106.6s
+    // Smooth fade to pitch black right before 107.0s cut + Shot 11 tightening vignette
+    const preFade = this.opts.gateMode === 'full' ? 1.0 - smoothstep(blackoutT - 0.35, blackoutT, t) : 1.0;
     const vignette = this.opts.gateMode === 'full' ? 0.35 + smoothstep(98.0, 107.0, t) * 0.30 : 0.35;
     let whiteout = 0.0;
     if (this.opts.gateMode === 'full' && t >= 106.58 && t <= 106.72) {
       whiteout = Math.sin(((t - 106.58) / 0.14) * Math.PI) * 0.92;
     }
 
-    this.postProcessor.render(this.renderer, this.scene, this.cameraRig.camera, f, 1.0, vignette, whiteout);
+    this.postProcessor.render(this.renderer, this.scene, this.cameraRig.camera, f, preFade, vignette, whiteout);
   }
 }

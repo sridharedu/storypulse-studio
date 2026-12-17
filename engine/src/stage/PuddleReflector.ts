@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 
 /**
- * True vertically mirrored half-resolution WebGLRenderTarget puddle reflector
- * clipped directly to L3_puddle_mask.png with subtle animated sine ripple distortion.
+ * Vertically mirrored half-resolution WebGLRenderTarget puddle reflector:
+ * - Strictly isolates mirrorCam to Layer 0 (3D world only; NEVER HTML/HUD/title cards!).
+ * - Projects puddle reflection via screen-space coordinates relative to `reflectionY` so
+ *   reflections lock accurately underneath characters at EVERY zoom & camera pan.
  */
 export class PuddleReflector {
   readonly mesh: THREE.Mesh;
@@ -27,6 +29,8 @@ export class PuddleReflector {
       format: THREE.RGBAFormat,
     });
     this.mirrorCam = new THREE.PerspectiveCamera(20, 16 / 9, 0.1, 200);
+    // Strict Layer 0 isolation: never capture Layer 1 (title cards, outro UI, HUD, or puddle mesh itself)
+    this.mirrorCam.layers.set(0);
 
     const geo = new THREE.PlaneGeometry(plateW, plateH);
     this.mat = new THREE.ShaderMaterial({
@@ -35,12 +39,15 @@ export class PuddleReflector {
         tMask: { value: puddleMask },
         uTime: { value: 0.0 },
         uRain: { value: 0.2 },
+        uReflScreenY: { value: 0.22 },
       },
       vertexShader: `
         varying vec2 vUv;
+        varying vec4 vClipPos;
         void main() {
           vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vClipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = vClipPos;
         }
       `,
       fragmentShader: `
@@ -48,19 +55,24 @@ export class PuddleReflector {
         uniform sampler2D tMask;
         uniform float uTime;
         uniform float uRain;
+        uniform float uReflScreenY;
         varying vec2 vUv;
+        varying vec4 vClipPos;
         void main() {
           float mask = texture2D(tMask, vUv).r;
-          if (mask < 0.02) discard;
+          if (mask < 0.03) discard;
 
-          float wave = sin(vUv.x * 160.0 + uTime * 4.5) * 0.0022 * (0.4 + uRain * 0.8);
-          float waveY = cos(vUv.y * 90.0 - uTime * 3.8) * 0.0030 * (0.4 + uRain * 0.8);
-          vec2 sampleUv = clamp(vec2(vUv.x + wave, 1.0 - vUv.y + waveY), 0.01, 0.99);
+          vec2 screenUv = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
+          float wave = sin(screenUv.x * 110.0 + uTime * 4.5) * 0.0024 * (0.35 + uRain * 0.85);
+          float waveY = cos(screenUv.y * 70.0 - uTime * 3.8) * 0.0028 * (0.35 + uRain * 0.85);
+
+          float mirrorY = 2.0 * uReflScreenY - screenUv.y + waveY;
+          vec2 sampleUv = clamp(vec2(screenUv.x + wave, mirrorY), 0.01, 0.99);
           vec3 refl = texture2D(tMirror, sampleUv).rgb;
 
-          // 35% dark tint + crisp horizontal sine ripple reflection
-          vec3 puddleCol = mix(refl, vec3(0.035, 0.04, 0.05), 0.35);
-          gl_FragColor = vec4(puddleCol, mask * 0.72);
+          // Subtle wet obsidian water tint + rippled silver reflection
+          vec3 puddleCol = mix(refl, vec3(0.03, 0.035, 0.045), 0.42);
+          gl_FragColor = vec4(puddleCol, mask * 0.68);
         }
       `,
       transparent: true,
@@ -69,6 +81,7 @@ export class PuddleReflector {
 
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.position.set(0, centerY, 0.04);
+    this.mesh.layers.set(1); // Excluded from mirrorCam (Layer 0)
   }
 
   renderReflection(
@@ -81,28 +94,24 @@ export class PuddleReflector {
     this.mat.uniforms.uTime.value = t;
     this.mat.uniforms.uRain.value = rainIntensity;
 
-    // Mirror camera vertically across reflectionY plane
+    // Match mainCam exactly on Layer 0 so screen-space mirrorY reflects true world silhouettes cleanly
     this.mirrorCam.fov = mainCam.fov;
     this.mirrorCam.aspect = mainCam.aspect;
     this.mirrorCam.near = mainCam.near;
     this.mirrorCam.far = mainCam.far;
+    this.mirrorCam.position.copy(mainCam.position);
+    this.mirrorCam.quaternion.copy(mainCam.quaternion);
     this.mirrorCam.updateProjectionMatrix();
+    this.mirrorCam.updateMatrixWorld();
 
-    this.mirrorCam.position.set(
-      mainCam.position.x,
-      2.0 * this.reflectionY - mainCam.position.y,
-      mainCam.position.z
-    );
-    this.mirrorCam.lookAt(mainCam.position.x, this.reflectionY + (this.reflectionY - mainCam.position.y) * 0.12, 0);
+    const waterPt = new THREE.Vector3(mainCam.position.x, this.reflectionY, 0).project(this.mirrorCam);
+    this.mat.uniforms.uReflScreenY.value = waterPt.y * 0.5 + 0.5;
 
-    const prevVis = this.mesh.visible;
-    this.mesh.visible = false;
     const prevTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(this.rt);
     renderer.clear();
     renderer.render(scene, this.mirrorCam);
     renderer.setRenderTarget(prevTarget);
-    this.mesh.visible = prevVis;
   }
 
   dispose(): void {

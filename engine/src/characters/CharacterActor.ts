@@ -72,6 +72,7 @@ export class CharacterActor {
     this.silhouetteMat = matBundle.material;
     this.uniforms = matBundle.uniforms;
 
+    const jointSolidMat = new THREE.MeshBasicMaterial({ color: 0x040406 });
     this.modelRoot.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -86,7 +87,8 @@ export class CharacterActor {
             om.dispose();
           }
         }
-        mesh.material = this.silhouetteMat;
+        // Keep internal joint ball-seams pure flat obsidian #040406 (zero internal armor lines)
+        mesh.material = mesh.name.includes('Joints') ? jointSolidMat : this.silhouetteMat;
         mesh.castShadow = false;
         mesh.receiveShadow = false;
         mesh.frustumCulled = false;

@@ -42,11 +42,11 @@ export class AtmosphereSystem {
     fogTexture.wrapS = THREE.RepeatWrapping;
     fogTexture.wrapT = THREE.RepeatWrapping;
 
-    // 3 scrolling Perlin mist planes at z = -14, -3, +1.8
+    // 3 luminous LIMBO silver-grey mist banks at z = -14, -3, +1.8
     const mistConfigs = [
-      { z: -14.0, w: 46, h: 12, y: -0.2, opacity: 0.30, speedX: 0.014, repX: 2.4 },
-      { z: -3.0, w: 34, h: 8.5, y: -1.4, opacity: 0.24, speedX: -0.022, repX: 2.8 },
-      { z: 1.8, w: 28, h: 5.5, y: -2.4, opacity: 0.18, speedX: 0.032, repX: 3.2 },
+      { z: -14.0, w: 48, h: 13.5, y: 0.4, opacity: 0.42, speedX: 0.014, repX: 2.2, col: '#9aa5b0' },
+      { z: -3.0, w: 36, h: 9.0, y: -0.6, opacity: 0.28, speedX: -0.022, repX: 2.6, col: '#848f9b' },
+      { z: 1.8, w: 28, h: 4.5, y: -2.2, opacity: 0.20, speedX: 0.032, repX: 3.0, col: '#9aa5b0' },
     ];
 
     for (const mc of mistConfigs) {
@@ -55,7 +55,7 @@ export class AtmosphereSystem {
       tex.repeat.set(mc.repX, 1.0);
       const mat = new THREE.MeshBasicMaterial({
         map: tex,
-        color: new THREE.Color('#6c737a'),
+        color: new THREE.Color(mc.col),
         transparent: true,
         opacity: mc.opacity,
         depthWrite: false,
@@ -95,7 +95,7 @@ export class AtmosphereSystem {
     this.group.add(this.rainMesh);
 
     // 32 subtle, small ground puddle splash rings localized to the wet path floor
-    const splashCount = 32;
+    const splashCount = 24;
     for (let i = 0; i < splashCount; i++) {
       this.splashes.push({
         x: rng.range(-7.5, 7.5),
@@ -103,7 +103,7 @@ export class AtmosphereSystem {
         z: rng.range(-0.15, 0.25),
         period: rng.range(0.45, 0.95),
         phase: rng.range(0, 5.0),
-        maxScale: rng.range(0.04, 0.09),
+        maxScale: rng.range(0.025, 0.045),
       });
     }
     const ringGeo = new THREE.RingGeometry(0.84, 1.0, 16);
@@ -121,20 +121,20 @@ export class AtmosphereSystem {
   }
 
   evaluateAt(t: number, rainIntensity: number, lightningAmt: number): void {
-    for (const ml of this.mistLayers) {
+    const baseOpacities = [0.42, 0.28, 0.20];
+    this.mistLayers.forEach((ml, idx) => {
       ml.tex.offset.x = (t * ml.speedX) % 1.0;
       const mat = ml.mesh.material as THREE.MeshBasicMaterial;
-      mat.opacity = clamp(0.18 + lightningAmt * 0.25, 0.14, 0.48);
-    }
+      mat.opacity = clamp((baseOpacities[idx] ?? 0.25) + lightningAmt * 0.30, 0.16, 0.72);
+    });
 
     const activeRain = clamp(rainIntensity, 0, 1);
     const vis = activeRain > 0.02;
     this.rainMesh.visible = vis;
-    this.splashMesh.visible = vis;
+    this.splashMesh.visible = false; // keep ground puddles clean and artifact-free
     if (!vis) return;
 
-    this.rainMat.opacity = activeRain * (0.28 + lightningAmt * 0.26);
-    this.splashMat.opacity = activeRain * (0.10 + lightningAmt * 0.10);
+    this.rainMat.opacity = activeRain * (0.34 + lightningAmt * 0.28);
 
     const spanY = 15.0;
     const minY = -4.2;
