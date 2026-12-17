@@ -106,10 +106,10 @@ export function createLimboSilhouetteMaterial(overrides?: LimboUniformOverrides)
          vec3 V = normalize(vLimboViewDir);
          vec3 L = normalize(uLightDir);
 
-         // Razor-thin Fresnel outer silhouette contour ONLY (pow 5.0, <=0.15 normal, spikes to 1.4 on lightning)
+         // Razor-thin Fresnel outer silhouette contour ONLY (pow 5.0, <=0.12 normal, spikes to 1.4 on lightning)
          float ndv = max(dot(N, V), 0.0);
          float fresnel = pow(1.0 - ndv, 5.0);
-         float lightMask = smoothstep(0.25, 0.90, dot(N, L));
+         float lightMask = smoothstep(0.42, 0.92, dot(N, L));
          float effectiveStrength = clamp(uRimStrength + uLightning * 1.10, 0.0, 1.45);
          float rim = fresnel * lightMask * effectiveStrength;
 

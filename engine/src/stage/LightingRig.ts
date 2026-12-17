@@ -16,7 +16,7 @@ export class LightingRig {
   private readonly coneMesh: THREE.Mesh;
   private readonly coneMat: THREE.ShaderMaterial;
   private readonly boltGroup = new THREE.Group();
-  private readonly boltMats: THREE.LineBasicMaterial[] = [];
+  private readonly boltMats: THREE.MeshBasicMaterial[] = [];
 
   constructor() {
     this.hemiLight = new THREE.HemisphereLight('#84909c', '#040406', 0.45);
@@ -96,34 +96,43 @@ export class LightingRig {
   }
 
   private _buildForkedBolts(): void {
-    const branches: Array<[number, number][][]> = [
+    // 2D glowing tapered quad-strip bolt segments behind L1/L2 (z = -28) across the misty clearing
+    const branches: Array<Array<{ pts: [number, number][]; width: number; op: number }>> = [
       [
-        [[0.0, 7.6], [-0.45, 6.2], [0.25, 5.1], [-0.55, 3.6], [0.15, 2.3], [-0.30, 0.8]],
-        [[-0.45, 6.2], [-1.35, 5.2], [-1.65, 4.1]],
-        [[0.25, 5.1], [1.15, 4.1], [1.45, 2.9]],
-        [[-0.55, 3.6], [-1.45, 2.5], [-1.90, 1.6]],
+        { pts: [[0.8, 3.6], [0.35, 2.5], [0.95, 1.6], [0.25, 0.5], [0.75, -0.5], [0.30, -1.4]], width: 0.055, op: 0.95 },
+        { pts: [[0.35, 2.5], [-0.45, 1.8], [-0.75, 1.0]], width: 0.032, op: 0.72 },
+        { pts: [[0.95, 1.6], [1.65, 0.9], [1.95, 0.1]], width: 0.032, op: 0.72 },
+        { pts: [[0.25, 0.5], [-0.45, -0.2], [-0.85, -0.9]], width: 0.028, op: 0.65 },
       ],
       [
-        [[0.0, 7.6], [0.50, 6.0], [-0.20, 4.8], [0.45, 3.4], [-0.15, 2.0], [0.35, 0.6]],
-        [[0.50, 6.0], [1.45, 4.9], [1.80, 3.7]],
-        [[-0.20, 4.8], [-1.15, 3.6], [-1.55, 2.6]],
+        { pts: [[-0.4, 3.6], [0.15, 2.4], [-0.35, 1.4], [0.30, 0.4], [-0.20, -0.6], [0.25, -1.4]], width: 0.055, op: 0.95 },
+        { pts: [[0.15, 2.4], [0.95, 1.7], [1.30, 0.9]], width: 0.032, op: 0.72 },
+        { pts: [[-0.35, 1.4], [-1.05, 0.7], [-1.40, -0.1]], width: 0.032, op: 0.72 },
       ],
     ];
 
     branches.forEach((variant) => {
       const vg = new THREE.Group();
-      variant.forEach((pts, idx) => {
-        const vecs = pts.map(([x, y]) => new THREE.Vector3(x, y, -28.0));
-        const geom = new THREE.BufferGeometry().setFromPoints(vecs);
-        const mat = new THREE.LineBasicMaterial({
+      variant.forEach((seg) => {
+        const mat = new THREE.MeshBasicMaterial({
           color: new THREE.Color('#eef5ff'),
           transparent: true,
-          opacity: idx === 0 ? 0.95 : 0.68,
+          opacity: seg.op,
+          blending: THREE.AdditiveBlending,
           depthWrite: false,
+          side: THREE.DoubleSide,
         });
         this.boltMats.push(mat);
-        const line = new THREE.Line(geom, mat);
-        vg.add(line);
+        for (let i = 0; i < seg.pts.length - 1; i++) {
+          const [x0, y0] = seg.pts[i];
+          const [x1, y1] = seg.pts[i + 1];
+          const len = Math.hypot(x1 - x0, y1 - y0);
+          const ang = Math.atan2(y1 - y0, x1 - x0);
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(len, seg.width), mat);
+          m.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, -26.0);
+          m.rotation.z = ang;
+          vg.add(m);
+        }
       });
       this.boltGroup.add(vg);
     });
@@ -149,9 +158,10 @@ export class LightingRig {
       this.boltGroup.children.forEach((c, idx) => {
         c.visible = idx === variantIdx;
       });
-      this.boltGroup.position.x = boltCenterX;
+      // Aim bolt inside open clearing center (~ +0.6) so L2 canopy doesn't occlude it
+      this.boltGroup.position.x = Math.max(-1.6, Math.min(2.4, boltCenterX + 1.2));
       for (const m of this.boltMats) {
-        m.opacity = Math.min(1.0, lightningAmt * 0.72);
+        m.opacity = Math.min(1.0, lightningAmt * 0.85);
       }
     }
 

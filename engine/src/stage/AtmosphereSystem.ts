@@ -42,12 +42,26 @@ export class AtmosphereSystem {
     fogTexture.wrapS = THREE.RepeatWrapping;
     fogTexture.wrapT = THREE.RepeatWrapping;
 
-    // 3 luminous LIMBO silver-grey mist banks at z = -14, -3, +1.8
+    // 3 luminous LIMBO silver-grey mist banks (oversized height + vertical edge fade -> ZERO horizontal seams!)
     const mistConfigs = [
-      { z: -14.0, w: 48, h: 13.5, y: 0.4, opacity: 0.42, speedX: 0.014, repX: 2.2, col: '#9aa5b0' },
-      { z: -3.0, w: 36, h: 9.0, y: -0.6, opacity: 0.28, speedX: -0.022, repX: 2.6, col: '#848f9b' },
-      { z: 1.8, w: 28, h: 4.5, y: -2.2, opacity: 0.20, speedX: 0.032, repX: 3.0, col: '#9aa5b0' },
+      { z: -14.0, w: 54, h: 24.0, y: 0.8, opacity: 0.40, speedX: 0.014, repX: 2.2, col: '#9aa5b0' },
+      { z: -3.0,  w: 44, h: 20.0, y: 0.2, opacity: 0.26, speedX: -0.022, repX: 2.6, col: '#848f9b' },
+      { z: 1.8,   w: 36, h: 6.5,  y: -1.9, opacity: 0.16, speedX: 0.032, repX: 3.0, col: '#9aa5b0' },
     ];
+
+    // Smooth vertical gradient alphaMap eliminating any top/bottom rectangular edge on mist planes
+    const alphaCanvas = document.createElement('canvas');
+    alphaCanvas.width = 16;
+    alphaCanvas.height = 128;
+    const actx = alphaCanvas.getContext('2d')!;
+    const agrad = actx.createLinearGradient(0, 0, 0, 128);
+    agrad.addColorStop(0.0, 'rgba(0,0,0,0)');
+    agrad.addColorStop(0.22, 'rgba(255,255,255,1)');
+    agrad.addColorStop(0.78, 'rgba(255,255,255,1)');
+    agrad.addColorStop(1.0, 'rgba(0,0,0,0)');
+    actx.fillStyle = agrad;
+    actx.fillRect(0, 0, 16, 128);
+    const softAlphaMap = new THREE.CanvasTexture(alphaCanvas);
 
     for (const mc of mistConfigs) {
       const tex = fogTexture.clone();
@@ -55,6 +69,7 @@ export class AtmosphereSystem {
       tex.repeat.set(mc.repX, 1.0);
       const mat = new THREE.MeshBasicMaterial({
         map: tex,
+        alphaMap: softAlphaMap,
         color: new THREE.Color(mc.col),
         transparent: true,
         opacity: mc.opacity,

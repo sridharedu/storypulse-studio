@@ -70,9 +70,9 @@ export class PuddleReflector {
           vec2 sampleUv = clamp(vec2(screenUv.x + wave, mirrorY), 0.01, 0.99);
           vec3 refl = texture2D(tMirror, sampleUv).rgb;
 
-          // Subtle wet obsidian water tint + rippled silver reflection
-          vec3 puddleCol = mix(refl, vec3(0.03, 0.035, 0.045), 0.42);
-          gl_FragColor = vec4(puddleCol, mask * 0.68);
+          // Crisp wet obsidian water puddle reflection (Layer 0 only)
+          vec3 puddleCol = mix(refl, vec3(0.03, 0.035, 0.045), 0.25);
+          gl_FragColor = vec4(puddleCol, mask * 0.86);
         }
       `,
       transparent: true,
