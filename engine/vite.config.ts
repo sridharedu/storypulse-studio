@@ -15,12 +15,14 @@ const MIME_MAP: Record<string, string> = {
   '.glb': 'model/gltf-binary',
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
 };
 
 function studioStaticMount(): Plugin {
   const mountDirs = new Map<string, string>([
     ['/assets/', path.join(STUDIO_ROOT, 'assets')],
     ['/scenes/', path.join(STUDIO_ROOT, 'scenes')],
+    ['/out/', path.join(STUDIO_ROOT, 'out')],
   ]);
 
   const handler = (req: any, res: any, next: () => void) => {

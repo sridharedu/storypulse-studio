@@ -64,11 +64,11 @@
     #brandHeader h1 {
       font-family: var(--font-display);
       font-size: 20px;
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: -0.02em;
-      color: var(--text-primary);
+      color: #211834;
       line-height: 1.15;
-      text-shadow: 0 2px 12px rgba(10, 18, 24, 0.5);
+      text-shadow: 0 1px 12px rgba(255, 250, 238, 0.94), 0 0 22px rgba(255, 250, 238, 0.68);
     }
 
     #metaLine {
@@ -77,10 +77,10 @@
       align-items: center;
       gap: 8px;
       font-size: 12px;
-      font-weight: 500;
-      color: var(--text-muted);
+      font-weight: 600;
+      color: #362a50;
       font-variant-numeric: tabular-nums;
-      text-shadow: 0 1px 8px rgba(10, 18, 24, 0.5);
+      text-shadow: 0 1px 10px rgba(255, 250, 238, 0.92), 0 0 16px rgba(255, 250, 238, 0.62);
     }
 
     /* Subtle Loading Overlay */
@@ -293,6 +293,16 @@
       font-weight: 600;
     }
 
+    a.chipBtn {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+    }
+
+    a.chipBtn.hidden {
+      display: none;
+    }
+
     .toggleBtn.active {
       background: var(--accent-coral);
       border-color: var(--accent-coral);
@@ -466,6 +476,9 @@
           <button class="chipBtn" type="button" data-action="walk">Walk</button>
           <button class="chipBtn" type="button" data-action="run">Run</button>
           <button class="chipBtn" type="button" data-action="jump">Jump</button>
+          <button id="journeyBtn" class="chipBtn" type="button">50s Journey Act</button>
+          <button id="audioToggle" class="chipBtn toggleBtn hidden" type="button" aria-pressed="true">Chimes On</button>
+          <a id="download4kBtn" class="chipBtn hidden" href="/out/rainbow_paper_act_4k_50s.mp4" download="rainbow_paper_act_4k_50s.mp4">Download 4K MP4</a>
         </div>
 
         <div class="controlStrip hidden" data-strip="face">
@@ -485,8 +498,9 @@
           <label class="sliderField" for="explodeSlider">
             <span>Exploded Z</span>
             <input id="explodeSlider" type="range" min="0" max="100" step="1" value="0" aria-label="Exploded Z-layer separation" />
-            <span id="explodeVal" class="monoVal">0%</span>
+            <span id="explodeVal" class="monoVal">35%</span>
           </label>
+          <button id="pulseZToggle" class="chipBtn toggleBtn active" type="button" aria-pressed="true">Pulse Z 30–50%</button>
           <button id="arcsToggle" class="chipBtn toggleBtn" type="button" aria-pressed="false">Motion Arcs</button>
         </div>
       </div>

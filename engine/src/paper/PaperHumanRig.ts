@@ -7,12 +7,14 @@ import {
   type ExpressionId,
   PAPER_COLORS,
   computeDepthAttenuation,
+  computeOutwardArmOffset,
   evaluateBreathExpansion,
   evaluateDeterministicBlink,
   evaluateFivePhaseJump,
   evaluateHeadLagTime,
   evaluateLipSyncViseme,
   evaluateSaccadicGaze,
+  evaluateStackFanYaw,
   sampleSyntheticSpeechRms,
 } from './paperKinematics';
 
@@ -167,7 +169,7 @@ export class PaperHumanRig {
       offsetY?: number;
     }> = [
       // Dot 1: Head (3.0x 4-ring rainbow + cream face)
-      { id: 1, name: 'Head', boneName: 'mixamorigHead', stack: this.headStack, side: 0, isHead: true, offsetY: 0.155 },
+      { id: 1, name: 'Head', boneName: 'mixamorigHead', stack: this.headStack, side: 0, isHead: true, offsetY: 0.21 },
       // Dots 2-3: Shoulders (2-layer joint dots)
       {
         id: 2, name: 'LeftShoulder', boneName: 'mixamorigLeftArm',
@@ -322,6 +324,7 @@ export class PaperHumanRig {
       explodedAmount: number;
       showMotionArcs: boolean;
       envelopeVoiceRms?: number;
+      jumpUOverride?: number | null;
     }
   ): { jumpPhaseLabel: string | null } {
     const clipName =
@@ -376,7 +379,10 @@ export class PaperHumanRig {
     } else if (action === 'jump') {
       facingYaw = 0.26;
       const jumpPeriod = 1.65;
-      const u = ((t % jumpPeriod) + jumpPeriod) % jumpPeriod / jumpPeriod;
+      const u =
+        opts.jumpUOverride !== null && opts.jumpUOverride !== undefined
+          ? Math.max(0, Math.min(0.999, opts.jumpUOverride))
+          : (((t % jumpPeriod) + jumpPeriod) % jumpPeriod) / jumpPeriod;
       const j = evaluateFivePhaseJump(u, 0.68);
       yJumpOffset = j.yOffset;
       headScaleX = j.headScaleX;
@@ -444,11 +450,14 @@ export class PaperHumanRig {
     const breath = action === 'idle' ? evaluateBreathExpansion(t) : 0.0;
     const baseRootPos = this.root.position;
 
-    // Sample hips depth relative to camera as reference plane
+    // Sample hips depth and X center in local space for true outward clearance polarity
     let centerCamDepth = 0;
+    let torsoCenterX = 0;
     if (hipsBone) {
       hipsBone.getWorldPosition(_tmpVecA);
-      centerCamDepth = _tmpVecA.sub(_camPos).dot(_toCam);
+      centerCamDepth = _tmpVecA.clone().sub(_camPos).dot(_toCam);
+      this.root.worldToLocal(_tmpVecA);
+      torsoCenterX = _tmpVecA.x;
     }
 
     let footShadowIdx = 0;
@@ -488,13 +497,14 @@ export class PaperHumanRig {
         _tmpVecA.x += Math.sin(torsoLean) * dy * 0.65;
       }
 
-      // 5-phase jump vertical stretch, arm throw & knee tuck
+      // 5-phase jump vertical stretch, arm throw & knee tuck (using true outward X sign!)
       if (action === 'jump') {
         const hipY = 0.85;
         _tmpVecA.y = hipY + (_tmpVecA.y - hipY) * jumpStretchY;
+        const outSign = _tmpVecA.x >= torsoCenterX ? 1 : -1;
         if (b.isHand) {
-          _tmpVecA.y += jumpArmLift * 0.52;
-          _tmpVecA.x += b.side * jumpArmLift * 0.14;
+          _tmpVecA.y += jumpArmLift * 0.56;
+          _tmpVecA.x += outSign * jumpArmLift * 0.22;
         }
         if (b.isFoot || b.name.includes('Knee')) {
           _tmpVecA.y += jumpKneeTuck * (b.isFoot ? 0.24 : 0.14);
@@ -508,22 +518,48 @@ export class PaperHumanRig {
 
       _tmpVecA.y += groundLift + yJumpOffset + (b.offsetY ?? 0);
 
-      // Gentle outward spacing so all 13 floating cardstock dots stay unmistakably disconnected
-      if (b.name.includes('Elbow')) {
-        _tmpVecA.x += b.side * (action === 'idle' ? 0.095 : 0.055);
-      }
-      if (b.isHand) {
-        _tmpVecA.x += b.side * (action === 'idle' ? 0.165 : 0.085);
+      // Guaranteed outward anatomical separation across ALL 13 dots so hands/elbows
+      // NEVER fold inside the torso or overlap the hips!
+      if (action === 'idle') {
+        const sway = Math.sin(t * 2.1 + (b.boneName.includes('Left') ? 0 : Math.PI * 0.18)) * 0.018;
+        const isLeftBone = b.boneName.includes('Left');
+        const sideSign = isLeftBone ? 1 : -1; // Mixamo facing +Z: Left = +X, Right = -X
+        if (b.isShoulder) {
+          _tmpVecA.x = torsoCenterX + sideSign * (0.295 + breath * 0.8);
+          _tmpVecA.y = Math.max(_tmpVecA.y, 1.43);
+        } else if (b.name.includes('Elbow')) {
+          _tmpVecA.x = torsoCenterX + sideSign * (0.445 + sway * 0.5);
+          _tmpVecA.y = 1.15 + breath * 0.5;
+        } else if (b.isHand) {
+          _tmpVecA.x = torsoCenterX + sideSign * (0.575 + sway);
+          _tmpVecA.y = 0.88 + Math.cos(t * 2.1) * 0.02;
+        } else if (b.name.includes('Hip')) {
+          _tmpVecA.x = torsoCenterX + sideSign * 0.145;
+        } else if (b.name.includes('Knee')) {
+          _tmpVecA.x = torsoCenterX + sideSign * 0.165;
+        } else if (b.isFoot) {
+          _tmpVecA.x = torsoCenterX + sideSign * 0.19;
+        }
+      } else {
+        // Walk / Run / Jump: use real bone X relative to torsoCenterX so hands always clear hips
+        if (b.isShoulder) {
+          _tmpVecA.x = computeOutwardArmOffset(_tmpVecA.x, torsoCenterX, 0.23, 0.03);
+        } else if (b.name.includes('Elbow')) {
+          _tmpVecA.x = computeOutwardArmOffset(_tmpVecA.x, torsoCenterX, 0.30, 0.06);
+        } else if (b.isHand) {
+          _tmpVecA.x = computeOutwardArmOffset(_tmpVecA.x, torsoCenterX, 0.36, 0.10);
+        }
       }
 
       b.stack.position.copy(_tmpVecA);
 
-      // Camera-facing billboard with slight authentic tilt & oblique fan when Exploded Z > 0
+      // Camera-facing billboard with smooth oblique fan (gentle shimmer at 30-50%, full fan at 100%)
       _dummyMat.lookAt(_camPos, _tmpVecA.clone().add(baseRootPos), _upVec);
       _targetQuat.setFromRotationMatrix(_dummyMat);
       b.stack.quaternion.copy(_targetQuat);
-      if (opts.explodedAmount > 0.005) {
-        b.stack.rotateY(-opts.explodedAmount * 0.72);
+      const fanYaw = evaluateStackFanYaw(opts.explodedAmount);
+      if (fanYaw > 0.002) {
+        b.stack.rotateY(-fanYaw);
       }
 
       if (b.isHead) {

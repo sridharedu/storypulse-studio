@@ -5,16 +5,21 @@ import {
   HUMAN_CANON_DOT_COUNT,
   DOG_CANON_DOT_COUNT,
   BIRD_CANON_DOT_COUNT,
+  PARALLAX_SPEEDS,
   TORTOISE_CANON_DOT_COUNT,
   computeDepthAttenuation,
+  computeOutwardArmOffset,
   computeRingZOffset,
   evaluateBreathExpansion,
   evaluateDeterministicBlink,
+  evaluateExplodePulse,
   evaluateFivePhaseJump,
   evaluateHeadLagTime,
   evaluateLipSyncViseme,
+  evaluateStackFanYaw,
   sampleSyntheticSpeechRms,
 } from './paperKinematics';
+import { JOURNEY_DURATION_SEC, JOURNEY_TOTAL_FRAMES, sampleJourneyAct } from './journeyAct';
 
 test('canon dot counts match Rainbow Paper Layers reference bible', () => {
   assert.equal(ACTOR_BLUEPRINTS.human.dotCount, HUMAN_CANON_DOT_COUNT);
@@ -85,4 +90,60 @@ test('ring Z-offset smoothly expands when explodedAmount increases', () => {
   const closed = computeRingZOffset(3, 0.012, 0);
   const exploded = computeRingZOffset(3, 0.012, 1);
   assert.ok(exploded > closed * 8, 'exploded stack should clearly separate layers along Z');
+});
+
+test('outward arm clearance always pushes limbs away from torso center', () => {
+  const leftWorldPos = computeOutwardArmOffset(0.18, 0.0, 0.44, 0.05);
+  const rightWorldPos = computeOutwardArmOffset(-0.18, 0.0, 0.44, 0.05);
+  assert.ok(leftWorldPos >= 0.44, `expected >= 0.44, got ${leftWorldPos}`);
+  assert.ok(rightWorldPos <= -0.44, `expected <= -0.44, got ${rightWorldPos}`);
+  const shiftedLeft = computeOutwardArmOffset(0.55, 0.0, 0.44, 0.08);
+  assert.ok(shiftedLeft > 0.55, 'already-wide limb still pushes outward');
+});
+
+test('creative Exploded Z pulse stays inside 30%-50% band and honors overrides', () => {
+  for (const action of ['idle', 'walk', 'run', 'jump'] as const) {
+    for (const expr of ['neutral', 'laugh', 'shout', 'curious'] as const) {
+      for (let i = 0; i < 20; i++) {
+        const p = evaluateExplodePulse(i * 0.27, action, expr, true, null);
+        assert.ok(p >= 0.30 && p <= 0.50, `pulse out of [0.30,0.50]: ${p}`);
+      }
+    }
+  }
+  assert.equal(evaluateExplodePulse(1.0, 'walk', 'laugh', false, null), 0);
+  assert.equal(evaluateExplodePulse(1.0, 'walk', 'laugh', true, 0.85), 0.85);
+  assert.ok(evaluateStackFanYaw(0.4) < evaluateStackFanYaw(1.0));
+});
+
+test('5-layer parallax speeds ascend monotonically from L0 to L4', () => {
+  assert.ok(PARALLAX_SPEEDS.L0 < PARALLAX_SPEEDS.L1);
+  assert.ok(PARALLAX_SPEEDS.L1 < PARALLAX_SPEEDS.L2);
+  assert.ok(PARALLAX_SPEEDS.L2 < PARALLAX_SPEEDS.L3);
+  assert.ok(PARALLAX_SPEEDS.L3 < PARALLAX_SPEEDS.L4);
+});
+
+test('50s Journey Act samples all 5 beats deterministically across 1200 frames', () => {
+  assert.equal(JOURNEY_TOTAL_FRAMES, 1200);
+  assert.equal(JOURNEY_DURATION_SEC, 50.0);
+
+  const b1 = sampleJourneyAct(2.0);
+  const b2 = sampleJourneyAct(14.0);
+  const b3 = sampleJourneyAct(25.0);
+  const b4 = sampleJourneyAct(34.8);
+  const b5 = sampleJourneyAct(46.0);
+  const end = sampleJourneyAct(50.0);
+
+  assert.equal(b1.beatIndex, 1);
+  assert.equal(b2.beatIndex, 2);
+  assert.equal(b2.bird.visible, true);
+  assert.equal(b3.beatIndex, 3);
+  assert.equal(b3.dog.visible, true);
+  assert.equal(b4.beatIndex, 4);
+  assert.equal(b4.cobra.visible, true);
+  assert.equal(b4.human.action, 'jump');
+  assert.equal(b5.beatIndex, 5);
+  assert.equal(b5.tortoise.visible, true);
+  assert.ok(end.scrollX > b1.scrollX, 'world must scroll forward across 50s act');
+  assert.ok(end.fadeOut > 0.95, 'ending fades smoothly');
+  assert.ok(b4.explodePulse >= 0.30 && b4.explodePulse <= 0.50);
 });

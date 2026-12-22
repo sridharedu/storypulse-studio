@@ -352,3 +352,113 @@ export function computeRingZOffset(
   const exp = clampNum(explodedAmount, 0, 1);
   return layerIndex * (baseThickness + exp * explodedSpread);
 }
+
+/**
+ * 5-Layer infinite parallax scroll speed ratios (L0 sky -> L4 foreground silhouettes).
+ */
+export const PARALLAX_SPEEDS = {
+  L0: 0.03,
+  L1: 0.16,
+  L2: 0.38,
+  L3: 1.00,
+  L4: 1.42,
+} as const;
+
+export function computeSandboxScrollSpeed(action: ActionMode): number {
+  switch (action) {
+    case 'run':
+      return 2.45;
+    case 'walk':
+      return 1.18;
+    case 'jump':
+      return 1.42;
+    default:
+      return 0.08;
+  }
+}
+
+/**
+ * Enforces outward horizontal clearance away from torso center X regardless of
+ * Mixamo facing yaw so left/right hands and elbows can never collapse into the body.
+ */
+export function computeOutwardArmOffset(
+  limbX: number,
+  torsoCenterX: number,
+  minClearance: number,
+  extraPush = 0
+): number {
+  const delta = limbX - torsoCenterX;
+  const sign = delta >= 0 ? 1 : -1;
+  const absDelta = Math.abs(delta);
+  const targetAbs = Math.max(absDelta + extraPush, minClearance);
+  return torsoCenterX + sign * targetAbs;
+}
+
+/**
+ * Creative Exploded Z breathing focus pulse oscillating inside [0.30, 0.50]
+ * whenever active actions or expressive states play.
+ * Manual slider override (> 0) takes priority for CAD-style 0-100% ring inspection.
+ */
+export function evaluateExplodePulse(
+  t: number,
+  action: ActionMode,
+  expression: ExpressionId,
+  enabled: boolean,
+  manualOverride: number | null = null
+): number {
+  if (manualOverride !== null && manualOverride > 0.001) {
+    return clampNum(manualOverride, 0, 1);
+  }
+  if (!enabled) return 0;
+
+  const isExpressive =
+    expression === 'laugh' ||
+    expression === 'shout' ||
+    expression === 'viseme_o' ||
+    expression === 'viseme_ah' ||
+    expression === 'curious' ||
+    expression === 'sprint';
+
+  let base = 0.345;
+  let amp = 0.045;
+  let freq = 1.65;
+
+  if (action === 'walk') {
+    base = 0.375;
+    amp = 0.065;
+    freq = 3.2;
+  } else if (action === 'run') {
+    base = 0.415;
+    amp = 0.085;
+    freq = 5.4;
+  } else if (action === 'jump') {
+    base = 0.41;
+    amp = 0.09;
+    freq = 3.8;
+  }
+
+  if (isExpressive) {
+    base = Math.min(0.43, base + 0.03);
+    amp = Math.min(0.095, amp + 0.02);
+    freq += 0.6;
+  }
+
+  const wave = Math.sin(t * freq) * 0.68 + Math.sin(t * (freq * 0.47) + 1.1) * 0.32;
+  return clampNum(base + wave * amp, 0.30, 0.50);
+}
+
+/**
+ * Maps effective explodedAmount [0..1] to stack Y-axis oblique fan angle (radians).
+ * The 0.30-0.50 creative pulse range adds a delicate lively shimmer keeping faces
+ * front-readable; above 0.52 smoothly opens into full 3D side-fanned inspection.
+ */
+export function evaluateStackFanYaw(explodedAmount: number): number {
+  const e = clampNum(explodedAmount, 0, 1);
+  if (e <= 0.005) return 0;
+  if (e <= 0.52) {
+    return lerpNum(0.0, 0.27, e / 0.52);
+  }
+  const k = smoothstepNum(0.52, 1.0, e);
+  return lerpNum(0.27, 0.72, k);
+}
+

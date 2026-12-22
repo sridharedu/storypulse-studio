@@ -11,6 +11,7 @@ import {
   evaluateFivePhaseJump,
   evaluateLipSyncViseme,
   evaluateSaccadicGaze,
+  evaluateStackFanYaw,
   sampleSyntheticSpeechRms,
 } from './paperKinematics';
 
@@ -34,9 +35,9 @@ function billboardStack(stack: CardstockStack, camera: THREE.Camera, roll = 0, e
   stack.getWorldPosition(_tmpB);
   _lookMat.lookAt(_camPos, _tmpB, _upVec);
   stack.quaternion.setFromRotationMatrix(_lookMat);
-  if (explodedAmount > 0.005) {
-    // Rotate toward side-3/4 plane so concentric Z-layer spacing visibly fans out instead of flattening down the lens
-    stack.rotateY(-explodedAmount * 0.68);
+  const fanYaw = evaluateStackFanYaw(explodedAmount);
+  if (fanYaw > 0.002) {
+    stack.rotateY(-fanYaw);
   }
   if (Math.abs(roll) > 1e-4) {
     stack.rotateZ(roll);
@@ -223,6 +224,7 @@ export class PaperDogRig {
       this.factory.applyExplosion(b.stack, opts.explodedAmount, b.isHead ? this.headFaceMesh : undefined);
     }
 
+    this.shadow.visible = this.root.position.y <= 0.22;
     this.shadow.scale.set(shScale, 1, shScale * 0.72);
     const gaze = evaluateSaccadicGaze(t, 53);
     const blink = opts.autoBlink ? evaluateDeterministicBlink(t, 41) : 0;
