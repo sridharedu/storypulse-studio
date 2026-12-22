@@ -634,6 +634,9 @@ export class PaperHumanRig {
         }
       }
 
+      if (b.isFoot && (action === 'walk' || action === 'run')) {
+        _tmpVecA.y = Math.max(0.088, _tmpVecA.y);
+      }
       b.stack.position.copy(_tmpVecA);
 
       // Cascaded accordion Z-wave ripple during 30%-50% creative pulse (uniform CAD on manual slider)

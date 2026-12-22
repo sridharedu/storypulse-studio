@@ -730,7 +730,11 @@ export class PainterlyBotanicalStage {
 
   private _paintL3GroundPath(): THREE.CanvasTexture {
     const w = 1024;
-    const h = 512;
+    const h = 2048;
+    const tileWWorld = 8.0;
+    const tileZWorld = 42.0;
+    // World-space Z-to-X stretch factor per texel so circles stay perfectly round on the ground plane
+    const zScale = (tileZWorld / h) / (tileWWorld / w);
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
@@ -754,59 +758,66 @@ export class PainterlyBotanicalStage {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    for (let i = 0; i < 2400; i++) {
+    for (let i = 0; i < 4200; i++) {
       const x = rand() * w;
       const y = rand() * h;
-      const a = 0.04 + rand() * 0.06;
+      const a = 0.035 + rand() * 0.055;
       ctx.fillStyle = rand() > 0.5 ? `rgba(255,248,225,${a})` : `rgba(34,58,52,${a})`;
-      ctx.fillRect(x, y, 2, 2);
+      ctx.fillRect(x, y, 2, 1.5);
     }
 
     // Dappled warm sunlight pools drifting along the path for effortless speed readability
     for (let px = 80; px < w; px += 256) {
       const py = h * (0.54 + Math.sin(px * 0.02) * 0.02);
+      const rx = 118;
+      const ry = (rx * 0.62) / zScale;
       this._drawWrapped(w, (ox) => {
-        const sg = ctx.createRadialGradient(px + ox, py, 8, px + ox, py, 108);
+        ctx.save();
+        ctx.translate(px + ox, py);
+        ctx.scale(1, ry / rx);
+        const sg = ctx.createRadialGradient(0, 0, 8, 0, 0, rx);
         sg.addColorStop(0, 'rgba(255, 248, 210, 0.28)');
         sg.addColorStop(1, 'rgba(255, 248, 210, 0.0)');
         ctx.fillStyle = sg;
         ctx.beginPath();
-        ctx.ellipse(px + ox, py, 118, 36, 0, 0, Math.PI * 2);
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       });
     }
 
-    // Colorful periodic wildflower dots flanking both sides of the sand trail
+    // Colorful periodic wildflower dots flanking both sides of the sand trail (aspect-compensated circles)
     const flowerCols = ['#E8624B', '#F2B938', '#45A7D5', '#8D6CC1', '#FFF3D4'];
-    for (let i = 0; i < 56; i++) {
+    for (let i = 0; i < 64; i++) {
       const fx = rand() * w;
       const band = i % 2 === 0 ? 0.36 + rand() * 0.11 : 0.62 + rand() * 0.08;
       const fy = h * band;
-      const fr = 3.5 + rand() * 3.8;
+      const rx = 7.5 + rand() * 6.5;
+      const ry = rx / zScale;
       const col = flowerCols[i % flowerCols.length];
       this._drawWrapped(w, (ox) => {
         ctx.fillStyle = col;
         ctx.beginPath();
-        ctx.arc(fx + ox, fy, fr, 0, Math.PI * 2);
+        ctx.ellipse(fx + ox, fy, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#FFF7DE';
         ctx.beginPath();
-        ctx.arc(fx + ox, fy, fr * 0.36, 0, Math.PI * 2);
+        ctx.ellipse(fx + ox, fy, rx * 0.38, ry * 0.38, 0, 0, Math.PI * 2);
         ctx.fill();
       });
     }
 
-    // Warm beveled stepping stones down center trail
+    // Warm beveled stepping stones down center trail (natural flat river-stone proportions)
     for (let sx = 64; sx < w; sx += 128) {
       const sy = h * (0.55 + (rand() - 0.5) * 0.025);
-      const sw = 28 + rand() * 18;
-      const sh = 7 + rand() * 3;
+      const sw = 30 + rand() * 18;
+      const sh = (sw * 0.54) / zScale;
       this._drawWrapped(w, (ox) => {
         ctx.fillStyle = 'rgba(130, 88, 52, 0.18)';
         ctx.beginPath();
-        ctx.ellipse(sx + ox + 2, sy + 2, sw, sh, 0, 0, Math.PI * 2);
+        ctx.ellipse(sx + ox + 2, sy + 1.5, sw, sh, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255, 240, 208, 0.62)';
+        ctx.fillStyle = 'rgba(255, 240, 208, 0.64)';
         ctx.beginPath();
         ctx.ellipse(sx + ox, sy, sw, sh, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -925,7 +936,7 @@ export class PainterlyBotanicalStage {
     footFade.addColorStop(0.0, 'rgba(0,0,0,1)');
     footFade.addColorStop(1.0, 'rgba(0,0,0,0)');
     ctx.fillStyle = footFade;
-    ctx.fillRect(0, h - 22, w, 22);
+    ctx.fillRect(0, 0, w, h);
     ctx.restore();
 
     const tex = new THREE.CanvasTexture(c);
