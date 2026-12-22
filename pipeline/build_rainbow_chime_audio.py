@@ -1,14 +1,18 @@
 """
 Generates a rich, storybook 50.0-second 48 kHz stereo procedural score
-(`/out/rainbow_chime_50s.wav`) synced to the 5 Journey Act beats with distinct
-character motifs (kalimba awakening, airy Bird flute trills, bouncy Dog pizzicato,
-mysterious Cobra marimba pulse, soaring apex chord swell, soft wooden footstep
-& landing foley, and warm Tortoise major-9th resolve).
+(`/out/rainbow_chime_50s.wav`) synced to the 5 Journey Act beats with tactile
+cardstock foley:
+  - Crisp paper-tap footsteps (band-shaped cardstock snap + soft stage resonance)
+  - Soft cardstock jump whoosh on Beat 4 ballistic launch (33.4s) & cushioned landing thump
+  - Playful bird-chirp harmonic glissando accents in Beats 2 & 5
+  - Distinct character motifs (kalimba awakening, airy Bird flute trills, bouncy Dog marimba,
+    Cobra tension pulse, soaring apex chord swell, and warm Tortoise major-9th resolve)
 Pure Python stdlib (zero external packages).
 """
 from __future__ import annotations
 
 import math
+import random
 import struct
 import wave
 from pathlib import Path
@@ -27,6 +31,7 @@ NOTES = {
 
 left = [0.0] * N
 right = [0.0] * N
+rng = random.Random(202604)
 
 
 def add_chime(t0: float, freq: float, dur: float = 1.9, amp: float = 0.16, pan: float = 0.0, bright: float = 0.35) -> None:
@@ -69,6 +74,26 @@ def add_flute_trill(t0: float, freq: float, dur: float = 0.65, amp: float = 0.08
         right[i] += v * g_r
 
 
+def add_bird_chirp(t0: float, f_start: float = 1650.0, f_peak: float = 2680.0, dur: float = 0.16, amp: float = 0.075, pan: float = 0.35) -> None:
+    """Bright two-note harmonic glissando bird chirp."""
+    i0 = int(t0 * SR)
+    i1 = min(N, i0 + int(dur * SR))
+    if i0 >= N or i1 <= i0:
+        return
+    g_l = amp * math.sqrt(0.5 * (1.0 - pan))
+    g_r = amp * math.sqrt(0.5 * (1.0 + pan))
+    phase = 0.0
+    for i in range(i0, i1):
+        lt = (i - i0) / SR
+        u = lt / dur
+        env = (math.sin(u * math.pi) ** 1.1) * math.exp(-u * 1.4)
+        freq = f_start + (f_peak - f_start) * math.sin(u * math.pi * 0.85)
+        phase += 2.0 * math.pi * freq / SR
+        v = (math.sin(phase) + 0.22 * math.sin(2.0 * phase)) * env
+        left[i] += v * g_l
+        right[i] += v * g_r
+
+
 def add_marimba(t0: float, freq: float, dur: float = 0.42, amp: float = 0.12, pan: float = 0.0) -> None:
     i0 = int(t0 * SR)
     i1 = min(N, i0 + int(dur * SR))
@@ -85,21 +110,51 @@ def add_marimba(t0: float, freq: float, dur: float = 0.42, amp: float = 0.12, pa
         right[i] += v * g_r
 
 
-def add_soft_foley_tap(t0: float, pitch: float = 125.0, amp: float = 0.055, pan: float = 0.0) -> None:
-    """Delicate wooden paper-stage footstep / landing cushion thump."""
+def add_paper_tap_footstep(t0: float, pitch: float = 138.0, amp: float = 0.062, pan: float = 0.0) -> None:
+    """Tactile cardstock paper-tap footstep: soft thump + crisp short paper-fiber transient."""
     i0 = int(t0 * SR)
-    i1 = min(N, i0 + int(0.11 * SR))
+    i1 = min(N, i0 + int(0.095 * SR))
     if i0 >= N or i1 <= i0:
         return
     g_l = amp * math.sqrt(0.5 * (1.0 - pan))
     g_r = amp * math.sqrt(0.5 * (1.0 + pan))
     phase = 0.0
+    lp = 0.0
     for i in range(i0, i1):
         lt = (i - i0) / SR
-        freq = pitch * (1.0 + 0.45 * math.exp(-lt * 45.0))
+        freq = pitch * (1.0 + 0.52 * math.exp(-lt * 55.0))
         phase += 2.0 * math.pi * freq / SR
-        env = (1.0 - math.exp(-lt * 320.0)) * math.exp(-lt * 34.0)
-        v = math.sin(phase) * env
+        body_env = (1.0 - math.exp(-lt * 380.0)) * math.exp(-lt * 38.0)
+        # Short filtered paper-brush transient (12ms)
+        noise = rng.uniform(-1.0, 1.0)
+        lp = lp * 0.72 + noise * 0.28
+        paper_snap = lp * math.exp(-lt * 135.0) * 0.65
+        v = math.sin(phase) * body_env + paper_snap
+        left[i] += v * g_l
+        right[i] += v * g_r
+
+
+def add_cardstock_whoosh(t0: float, dur: float = 0.42, amp: float = 0.085, pan: float = 0.0, rising: bool = True) -> None:
+    """Soft air-through-cardstock whoosh synced to ballistic jump takeoff or wing swoop."""
+    i0 = int(t0 * SR)
+    i1 = min(N, i0 + int(dur * SR))
+    if i0 >= N or i1 <= i0:
+        return
+    g_l = amp * math.sqrt(0.5 * (1.0 - pan))
+    g_r = amp * math.sqrt(0.5 * (1.0 + pan))
+    lp1 = 0.0
+    lp2 = 0.0
+    for i in range(i0, i1):
+        lt = (i - i0) / SR
+        u = lt / dur
+        env = math.sin(u * math.pi) ** 1.35
+        sweep = u if rising else (1.0 - u)
+        alpha = 0.03 + 0.14 * sweep
+        raw = rng.uniform(-1.0, 1.0)
+        lp1 = lp1 + alpha * (raw - lp1)
+        lp2 = lp2 + (alpha * 0.65) * (lp1 - lp2)
+        band = lp1 - lp2
+        v = band * env * 2.4
         left[i] += v * g_l
         right[i] += v * g_r
 
@@ -137,17 +192,21 @@ def main() -> None:
     for idx, n in enumerate(b1_notes):
         add_chime(0.6 + idx * 0.82, NOTES[n], dur=2.6, amp=0.14, pan=-0.3 + (idx % 3) * 0.3, bright=0.45)
 
-    # Beat 2 (9-19s): The Bird — playful flute trills + fluttering chimes + soft walk taps
+    # Beat 2 (9-19s): The Bird — wing swoop, bright chirps, flute trills + crisp paper-tap walk footsteps
+    add_cardstock_whoosh(9.15, dur=0.52, amp=0.065, pan=0.42, rising=False)
     b2_notes = ["F5", "A5", "C6", "E6", "C6", "A5", "G5", "A5", "C6", "D6", "C6", "A5", "G5", "F5", "G5", "A5"]
     for idx, n in enumerate(b2_notes):
         t = 9.2 + idx * 0.58
         add_chime(t, NOTES[n], dur=1.6, amp=0.12, pan=0.28 + 0.25 * math.sin(idx), bright=0.55)
         if idx in (1, 4, 8, 12):
             add_flute_trill(t + 0.08, NOTES[n], dur=0.55, amp=0.075, pan=0.35)
+        if idx in (2, 6, 10, 14):
+            add_bird_chirp(t + 0.04, 1780.0 + (idx % 3) * 140.0, 2720.0 + (idx % 2) * 260.0, dur=0.14, amp=0.068, pan=0.36)
+            add_bird_chirp(t + 0.20, 2020.0, 2940.0, dur=0.12, amp=0.056, pan=0.38)
     for step in range(16):
-        add_soft_foley_tap(9.4 + step * 0.60, pitch=118.0 + (step % 2) * 14.0, amp=0.032, pan=-0.12)
+        add_paper_tap_footstep(9.4 + step * 0.58, pitch=124.0 + (step % 2) * 16.0, amp=0.044, pan=-0.14)
 
-    # Beat 3 (19-30s): Friendly Dog — bouncy pizzicato marimba trotting groove
+    # Beat 3 (19-30s): Friendly Dog — bouncy pizzicato marimba trotting groove + brisk paper-tap footsteps
     b3_bass = ["G3", "D4", "G4", "B4", "G4", "D4"]
     b3_mel = ["B4", "D5", "E5", "G5", "E5", "D5", "C5", "D5", "E5", "G5", "A5", "G5", "E5", "D5", "B4", "G4"]
     for step in range(22):
@@ -155,26 +214,34 @@ def main() -> None:
         add_marimba(t, NOTES[b3_bass[step % len(b3_bass)]], dur=0.38, amp=0.125, pan=-0.36)
         if step % 2 == 0 or step in (7, 15, 19):
             add_chime(t + 0.02, NOTES[b3_mel[step % len(b3_mel)]], dur=1.25, amp=0.13, pan=0.18, bright=0.40)
-        add_soft_foley_tap(t, pitch=132.0 + (step % 2) * 18.0, amp=0.038, pan=-0.18 if step % 2 == 0 else 0.14)
+        add_paper_tap_footstep(t, pitch=136.0 + (step % 2) * 20.0, amp=0.052, pan=-0.22 if step % 2 == 0 else 0.18)
 
-    # Beat 4 (30-40s): Cobra marimba tension -> soaring apex chord swell -> cushioned landing thump
+    # Beat 4 (30-40s): Cobra marimba tension -> cardstock jump whoosh + apex sparkle -> cushioned landing tap
     cobra_seq = ["A3", "Bb4", "E4", "A3", "Eb4", "Bb4"]
     for idx, n in enumerate(cobra_seq):
         add_marimba(30.1 + idx * 0.54, NOTES[n], dur=0.48, amp=0.14, pan=0.44)
         add_chime(30.2 + idx * 0.54, NOTES["E5" if idx % 2 else "Bb4"], dur=1.3, amp=0.095, pan=0.42, bright=0.62)
 
-    # Jump launch whoosh-arp & apex sparkle (33.4s - 36.2s)
+    # Jump takeoff whoosh + soaring harp-chime arpeggio (33.4s - 36.2s)
+    add_paper_tap_footstep(33.42, pitch=112.0, amp=0.072, pan=-0.05)  # coiled launch push-off
+    add_cardstock_whoosh(33.50, dur=0.58, amp=0.105, pan=0.0, rising=True)  # cardstock air whoosh!
     leap_arp = ["C5", "E5", "G5", "B5", "C6", "E6", "G6"]
     for idx, n in enumerate(leap_arp):
-        add_chime(33.55 + idx * 0.21, NOTES[n], dur=2.3, amp=0.155, pan=-0.35 + idx * 0.12, bright=0.68)
-    add_soft_foley_tap(33.42, pitch=105.0, amp=0.068, pan=0.0)  # launch spring
-    add_soft_foley_tap(35.88, pitch=88.0, amp=0.088, pan=0.0)   # cushioned landing!
+        add_chime(33.58 + idx * 0.20, NOTES[n], dur=2.3, amp=0.155, pan=-0.32 + idx * 0.11, bright=0.68)
+    add_cardstock_whoosh(35.35, dur=0.44, amp=0.072, pan=0.04, rising=False)  # descent air brush
+    add_paper_tap_footstep(35.88, pitch=86.0, amp=0.095, pan=0.02)  # cushioned landing absorb!
     for n, p in [("C4", -0.3), ("G4", 0.0), ("E5", 0.3)]:
         add_chime(35.92, NOTES[n], dur=2.5, amp=0.135, pan=p, bright=0.30)
     for idx, n in enumerate(["G5", "E5", "D5", "C5", "E5", "G5"]):
         add_chime(36.7 + idx * 0.52, NOTES[n], dur=1.8, amp=0.115, pan=0.1 * (idx - 2.5), bright=0.40)
+        add_paper_tap_footstep(36.75 + idx * 0.54, pitch=122.0 + (idx % 2) * 14.0, amp=0.040, pan=-0.08)
 
-    # Beat 5 (40-50s): Peaceful Tortoise finale — warm lullaby & glowing major-9th ending chord
+    # Beat 5 (40-50s): Peaceful Tortoise finale — returning Bird chirps, warm lullaby & glowing major-9th resolve
+    add_cardstock_whoosh(41.6, dur=0.48, amp=0.055, pan=0.32, rising=False)
+    add_bird_chirp(42.3, 1820.0, 2650.0, dur=0.15, amp=0.062, pan=0.22)
+    add_bird_chirp(42.5, 2060.0, 2880.0, dur=0.13, amp=0.052, pan=0.20)
+    add_bird_chirp(45.4, 1740.0, 2540.0, dur=0.16, amp=0.055, pan=0.18)
+
     b5_notes = ["C5", "D5", "E5", "G5", "E5", "D5", "C5", "G4", "C5"]
     for idx, n in enumerate(b5_notes):
         add_chime(40.4 + idx * 0.88, NOTES[n], dur=3.1, amp=0.125, pan=0.22 * math.sin(idx * 0.9), bright=0.32)

@@ -22,6 +22,7 @@ function studioStaticMount(): Plugin {
   const mountDirs = new Map<string, string>([
     ['/assets/', path.join(STUDIO_ROOT, 'assets')],
     ['/scenes/', path.join(STUDIO_ROOT, 'scenes')],
+    ['/generated/', path.join(STUDIO_ROOT, 'generated')],
     ['/out/', path.join(STUDIO_ROOT, 'out')],
   ]);
 

@@ -1,0 +1,261 @@
+{
+  "schema_version": "3.1",
+  "blueprint_id": "tortoise",
+  "display_name": "Shellkeeper",
+  "subtitle": "13-dot domed blueprint",
+  "rng_seed": 97,
+  "scale_meters": 1.0,
+  "dot_count_invariant": 13,
+  "focus_y_ratio": 0.48,
+  "closeup_y_ratio": 0.44,
+  "style": {
+    "entity_quantize_fps": 24,
+    "default_material": "matte_cardstock",
+    "orientation_mode": "billboard_clamped",
+    "billboard_max_deg": 14.0,
+    "far_side_dimming_pct": 18.0,
+    "cut_edge_noise_ratio": 0.015,
+    "effector_scale_mult": 1.0
+  },
+  "channels": {
+    "open_state": { "type": "float", "range": [0.0, 1.0], "default": 1.0 },
+    "aim_vec2": { "type": "vec2", "range": [-1.0, 1.0], "default": [0.0, 0.0] },
+    "drive_rms": { "type": "float", "range": [0.0, 1.0], "default": 0.0 }
+  },
+  "topology": {
+    "nodes": [
+      {
+        "id": "head",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [-0.62, 0.39, 0.08],
+        "radius_ratio": 0.195,
+        "ring_radii": [1.0, 0.86, 0.72, 0.58],
+        "ring_hollow": [true, true, true, false],
+        "thickness_ratio": 0.044,
+        "z_gap_ratio": 0.013,
+        "bevel_ratio": 0.008,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F0B63A", "#4FB065", "#F4E8C9"],
+        "role": "head",
+        "channel_bindings": ["open_state", "aim_vec2", "drive_rms"],
+        "face_spec": {
+          "kind": "chelonian",
+          "primary_ink": "#1D242B",
+          "accent_hex": "#4FB065",
+          "card_hex": "#F4E8C9",
+          "cheek_hex": "#E87664"
+        }
+      },
+      {
+        "id": "neck",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [-0.41, 0.33, 0.03],
+        "radius_ratio": 0.105,
+        "ring_radii": [1.0, 0.62],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.040,
+        "z_gap_ratio": 0.011,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#4FB065", "#F0B63A"],
+        "role": "body"
+      },
+      {
+        "id": "shell_center",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.0, 0.47, 0.06],
+        "radius_ratio": 0.285,
+        "ring_radii": [1.0, 0.72, 0.42],
+        "ring_hollow": [true, false, false],
+        "thickness_ratio": 0.048,
+        "z_gap_ratio": 0.014,
+        "bevel_ratio": 0.008,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F0B63A", "#4FB065"],
+        "role": "shell"
+      },
+      {
+        "id": "shell_top",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.0, 0.74, 0.02],
+        "radius_ratio": 0.165,
+        "ring_radii": [1.0, 0.60],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.044,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#F0B63A", "#F4E8C9"],
+        "role": "shell"
+      },
+      {
+        "id": "shell_front",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [-0.26, 0.54, 0.02],
+        "radius_ratio": 0.185,
+        "ring_radii": [1.0, 0.62],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.044,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#4FB065", "#3DA2D4"],
+        "role": "shell"
+      },
+      {
+        "id": "shell_back",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.26, 0.54, 0.02],
+        "radius_ratio": 0.185,
+        "ring_radii": [1.0, 0.62],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.044,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#4FB065", "#8B66C4"],
+        "role": "shell"
+      },
+      {
+        "id": "shell_rim",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.36, 0.34, 0.0],
+        "radius_ratio": 0.145,
+        "ring_radii": [1.0, 0.62],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.042,
+        "z_gap_ratio": 0.011,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#3DA2D4", "#8B66C4"],
+        "role": "shell"
+      },
+      {
+        "id": "plastron",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.0, 0.24, 0.01],
+        "radius_ratio": 0.13,
+        "ring_radii": [1.0, 0.62],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.040,
+        "z_gap_ratio": 0.011,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#F0B63A", "#F4E8C9"],
+        "role": "body"
+      },
+      {
+        "id": "tail",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.54, 0.24, 0.0],
+        "radius_ratio": 0.072,
+        "ring_radii": [1.0, 0.60],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.036,
+        "z_gap_ratio": 0.010,
+        "bevel_ratio": 0.006,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#F0B63A", "#E85D4A"],
+        "role": "ornament"
+      }
+    ],
+    "groups": [
+      {
+        "id": "feet",
+        "primitive": "SymmetryBranch",
+        "parent": "plastron",
+        "socket_offset_ratio": [0.0, -0.125, 0.0],
+        "emits_node_prefix": "foot",
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F0B63A", "#4FB065"],
+        "thickness_ratio": 0.040,
+        "z_gap_ratio": 0.011,
+        "bevel_ratio": 0.007,
+        "params": {
+          "count": 2,
+          "segments": 2,
+          "symmetry": "bilateral",
+          "far_side_branch": true,
+          "segment_offsets_ratio": [
+            [0.30, 0.0, 0.12],
+            [0.26, 0.0, -0.12]
+          ],
+          "segment_radii_ratio": [0.102, 0.098],
+          "segment_scale_xy": [[1.12, 0.86], [1.12, 0.86]],
+          "segment_roles": ["effector", "effector"],
+          "segment_ring_radii": [1.0, 0.68, 0.40],
+          "segment_ring_hollow": [true, false, false],
+          "segment_palettes": [
+            ["#E85D4A", "#F0B63A", "#4FB065"],
+            ["#4FB065", "#3DA2D4", "#8B66C4"]
+          ]
+        }
+      }
+    ]
+  },
+  "solvers": [
+    {
+      "id": "s_gait",
+      "type": "ContactGaitSolver",
+      "targets": ["foot_l_0", "foot_l_1", "foot_r_0", "foot_r_1"],
+      "params": { "mode": "quadruped_slow", "stride_x": 0.09, "lift_y": 0.055, "omega": 2.1, "hip_base_y": 0.45 }
+    },
+    {
+      "id": "s_hop",
+      "type": "BallisticImpulseSolver",
+      "targets": ["head", "shell_center", "shell_top", "plastron"],
+      "params": { "period_sec": 1.8, "peak_height": 0.44, "hip_base_y": 0.45, "crouch_squash": 0.16 }
+    },
+    {
+      "id": "s_ik",
+      "type": "ConstraintIKSolver",
+      "targets": ["head"],
+      "params": { "gaze_lead_frames": 4, "max_gaze_x": 0.80, "max_gaze_y": 0.60 }
+    },
+    {
+      "id": "s_sec",
+      "type": "SecondaryPhysicsSolver",
+      "targets": ["head", "neck", "tail"],
+      "params": { "stiffness": 10.0, "damping": 0.88, "prebake_hz": 48, "amp": 0.025 }
+    },
+    {
+      "id": "s_morph",
+      "type": "StateMorphSolver",
+      "targets": ["shell_center", "shell_top", "head"],
+      "params": { "breath_period_sec": 4.8, "breath_amp": 0.028, "sway_period_sec": 6.4, "sway_amp": 0.015 }
+    }
+  ],
+  "states": {
+    "idle": { "label": "Peek", "active_solvers": ["s_ik", "s_sec", "s_morph"] },
+    "walk": { "label": "Stroll", "active_solvers": ["s_gait", "s_ik", "s_sec", "s_morph"] },
+    "run": { "label": "Trot", "active_solvers": ["s_gait", "s_ik", "s_sec"] },
+    "jump": { "label": "Hop", "active_solvers": ["s_hop", "s_ik", "s_sec"] },
+    "alert": { "label": "Listen", "active_solvers": ["s_ik", "s_sec", "s_morph"] }
+  },
+  "audio_emitters": [
+    { "on_event": "CONTACT_IMPACT", "source_nodes": ["foot_l_0", "foot_r_0"], "surface_class": "heavy_shell_step", "pitch_hz": 120, "volume": 0.50 }
+  ],
+  "lod": {
+    "collapse_inner_rings_below_px": 40,
+    "fade_decorative_clusters_below_px": 18
+  }
+}

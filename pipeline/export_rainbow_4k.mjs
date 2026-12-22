@@ -1,8 +1,8 @@
 /**
- * Deterministic Lossless PNG 1080p WebGL2 Capture -> 4K (3840x2160) Lanczos MP4 Master Exporter.
+ * Deterministic High-Speed JPEG (0.95) 1080p WebGL2 Capture -> 4K (3840x2160) Lanczos MP4 Master Exporter.
  * Serves the production build (`engine/dist/` + `/assets/`, `/scenes/`, `/out/`) from an isolated
- * in-process HTTP server on an ephemeral port so Vite dev-server edits or restarts can never
- * interrupt a multi-minute export.
+ * in-process HTTP server on an ephemeral port so dev-server edits or restarts can never interrupt export.
+ * Guarantees ZERO HUD overlays via `?export=1&act=journey`.
  *
  * Usage:
  *   node pipeline/export_rainbow_4k.mjs                  # Full 1200 frames (50.0s @ 24fps)
@@ -144,7 +144,7 @@ async function main() {
   const ffArgs = [
     '-y',
     '-f', 'image2pipe',
-    '-vcodec', 'png',
+    '-vcodec', 'mjpeg',
     '-r', String(FPS),
     '-i', '-',
     '-ss', startSec,
@@ -154,8 +154,8 @@ async function main() {
     '-map', '1:a:0',
     '-vf', 'scale=3840:2160:flags=lanczos',
     '-c:v', 'libx264',
-    '-preset', 'veryfast',
-    '-crf', '18',
+    '-preset', 'fast',
+    '-crf', '16',
     '-pix_fmt', 'yuv420p',
     '-c:a', 'aac',
     '-b:a', '256k',
@@ -165,7 +165,7 @@ async function main() {
     tmpMp4,
   ];
 
-  console.log(`Starting lossless PNG 1080p->4K Lanczos export: ${totalFrames} frames @ ${FPS}fps (${durSec}s, start=${startFrame})`);
+  console.log(`Starting high-speed JPEG 0.95 1080p->4K Lanczos export: ${totalFrames} frames @ ${FPS}fps (${durSec}s, start=${startFrame})`);
   const ff = spawn('ffmpeg', ffArgs, { stdio: ['pipe', 'ignore', ffLogFd] });
 
   const ffDone = new Promise((resolve, reject) => {
@@ -204,7 +204,7 @@ async function main() {
       const b64 = await page.evaluate((frameIdx) => {
         window.renderAtFrame(frameIdx);
         const c = document.getElementById('studioCanvas');
-        return c.toDataURL('image/png').split(',')[1];
+        return c.toDataURL('image/jpeg', 0.95).split(',')[1];
       }, f);
 
       const buf = Buffer.from(b64, 'base64');

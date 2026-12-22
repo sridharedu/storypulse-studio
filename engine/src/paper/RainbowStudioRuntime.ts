@@ -57,9 +57,10 @@ export interface RuntimeCallbacks {
 }
 
 /**
- * Rainbow Paper Layers Studio Runtime — Smooth 24fps native deterministic Three.js WebGL2 engine.
- * Supports Sandbox actor inspection, infinite 5-layer rainbow parallax, cascaded 30%-50%
- * Exploded Z breathing focus, mood grading, WebGL paper grain/vignette, and the 50s Journey Act.
+ * Tactile Rainbow Paper Layers Studio Runtime (`v2.0`) — Smooth 24fps deterministic Three.js WebGL2 engine.
+ * - Calibrated studio cardstock lighting: LinearToneMapping (exposure 1.0), top-left 45° key light,
+ *   low ambient (<= 0.30) so vibrant matte cardstock dots pop at 100% contrast against rich dark twilight diorama.
+ * - Zero-collision multi-actor staging, 5-phase ballistic leap, 3D folded beak Bird, and zero-HUD ?export=1 mode.
  */
 export class RainbowStudioRuntime {
   readonly isSoftwareGl: boolean;
@@ -79,10 +80,11 @@ export class RainbowStudioRuntime {
   private readonly fadeMat: THREE.MeshBasicMaterial;
   private readonly vignetteMesh: THREE.Mesh;
   private readonly vignetteMat: THREE.ShaderMaterial;
+  private readonly ambientLight: THREE.AmbientLight;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly keyLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
-  private readonly sandboxMood = sampleJourneyMood(16.0);
+  private readonly sandboxMood = sampleJourneyMood(14.0);
 
   private humanRig!: PaperHumanRig;
   private dogRig!: PaperDogRig;
@@ -108,8 +110,8 @@ export class RainbowStudioRuntime {
 
   private manualExplodedCurrent = 0;
   private lastEffectiveExplode = 0.34;
-  private camGoalPos = new THREE.Vector3(0, 1.04, 8.9);
-  private camGoalTarget = new THREE.Vector3(0, 0.90, 0);
+  private camGoalPos = new THREE.Vector3(0, 1.12, 8.8);
+  private camGoalTarget = new THREE.Vector3(0, 0.96, 0);
   private camTransitionActive = false;
 
   private frameId = 0;
@@ -144,8 +146,9 @@ export class RainbowStudioRuntime {
       preserveDrawingBuffer: true,
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    // LinearToneMapping at exposure 1.0 preserves rich saturated matte cardstock pigments without bleaching!
+    this.renderer.toneMapping = THREE.LinearToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -154,9 +157,9 @@ export class RainbowStudioRuntime {
     const h = window.innerHeight || 720;
     this.renderer.setSize(w, h, false);
 
-    // Bright joyful rainbow-mist atmosphere matching L0-L2 horizon hues
-    this.scene.background = new THREE.Color('#78B8C8');
-    this.scene.fog = new THREE.FogExp2('#88CEB8', 0.0085);
+    // Rich dark twilight slate backdrop for 100% figure-ground separation
+    this.scene.background = new THREE.Color('#1E3447');
+    this.scene.fog = new THREE.FogExp2('#263E51', 0.0068);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
@@ -167,7 +170,7 @@ export class RainbowStudioRuntime {
     this.camera.position.copy(this.camGoalPos);
     this.scene.add(this.camera);
 
-    // Whisper-subtle camera-attached paper-grain & gentle edge vignette (appears in 4K MP4 too!)
+    // Subtle stop-motion cardstock grain & soft dark studio vignette (zero white-wash!)
     this.vignetteMat = new THREE.ShaderMaterial({
       transparent: true,
       depthTest: false,
@@ -190,12 +193,11 @@ export class RainbowStudioRuntime {
         }
         void main() {
           vec2 d = vUv - 0.5;
-          float vig = smoothstep(0.42, 0.92, length(d * vec2(1.12, 1.05)));
-          float grain = (hash(floor(vUv * vec2(640.0, 360.0)) + floor(uTime * 12.0)) - 0.5) * 0.045;
-          vec3 tint = vec3(0.11, 0.08, 0.16);
-          float alpha = vig * 0.18 + abs(grain) * 0.55;
-          vec3 col = mix(vec3(0.95, 0.92, 0.85), tint, smoothstep(0.0, 0.14, vig));
-          gl_FragColor = vec4(col, alpha);
+          float vig = smoothstep(0.44, 0.94, length(d * vec2(1.10, 1.04)));
+          float grain = (hash(floor(vUv * vec2(640.0, 360.0)) + floor(uTime * 12.0)) - 0.5) * 0.032;
+          vec3 tint = vec3(0.06, 0.10, 0.14);
+          float alpha = vig * 0.24 + abs(grain) * 0.40;
+          gl_FragColor = vec4(tint, alpha);
         }
       `,
     });
@@ -204,9 +206,9 @@ export class RainbowStudioRuntime {
     this.vignetteMesh.renderOrder = 998;
     this.camera.add(this.vignetteMesh);
 
-    // Subtle camera-attached twilight fade plane so 50s MP4 export fades smoothly inside WebGL
+    // Smooth camera-attached twilight slate fade plane for 50s act outro
     this.fadeMat = new THREE.MeshBasicMaterial({
-      color: 0x261f42,
+      color: 0x182836,
       transparent: true,
       opacity: 0,
       depthTest: false,
@@ -223,24 +225,28 @@ export class RainbowStudioRuntime {
     this.controls.dampingFactor = 0.08;
     this.controls.enablePan = false;
     this.controls.minDistance = 1.8;
-    this.controls.maxDistance = 16.0;
+    this.controls.maxDistance = 18.0;
     this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.minPolarAngle = Math.PI * 0.18;
+    this.controls.minPolarAngle = Math.PI * 0.16;
     this.controls.target.copy(this.camGoalTarget);
     this.controls.addEventListener('start', () => {
       this.camTransitionActive = false;
     });
 
-    // Warm sunlit three-point lighting making tactile rainbow cardstock glow brightly
-    this.hemiLight = new THREE.HemisphereLight('#FFF5FA', '#489078', 1.08);
-    this.keyLight = new THREE.DirectionalLight('#FFF5E0', 1.52);
-    this.keyLight.position.set(3.4, 6.8, 5.6);
+    // Calibrated Stop-Motion Studio Lighting:
+    // - Low AmbientLight (<= 0.35) + gentle Hemisphere bounce so dark cardstock shadow folds stay rich
+    // - Single crisp top-left 45° DirectionalLight key casting grounded shadows across the stage
+    // - Subtle cool right-rear rim separating cardstock edges from twilight backdrop
+    this.ambientLight = new THREE.AmbientLight('#9CB4C8', 0.28);
+    this.hemiLight = new THREE.HemisphereLight('#86ACC8', '#1E2D38', 0.22);
+    this.keyLight = new THREE.DirectionalLight('#FFF3DC', 1.12);
+    this.keyLight.position.set(-4.6, 6.8, 5.2); // Top-left 45° studio softbox key!
     this.keyLight.castShadow = !this.isSoftwareGl;
     if (this.keyLight.castShadow) {
       this.keyLight.shadow.mapSize.set(1024, 1024);
       this.keyLight.shadow.camera.near = 1;
-      this.keyLight.shadow.camera.far = 22;
-      const d = 4.2;
+      this.keyLight.shadow.camera.far = 24;
+      const d = 5.8;
       this.keyLight.shadow.camera.left = -d;
       this.keyLight.shadow.camera.right = d;
       this.keyLight.shadow.camera.top = d;
@@ -248,9 +254,9 @@ export class RainbowStudioRuntime {
       this.keyLight.shadow.bias = -0.0005;
       this.keyLight.shadow.normalBias = 0.02;
     }
-    this.rimLight = new THREE.DirectionalLight('#A6EBF0', 0.58);
-    this.rimLight.position.set(-4.2, 3.8, -4.4);
-    this.scene.add(this.hemiLight, this.keyLight, this.rimLight);
+    this.rimLight = new THREE.DirectionalLight('#84C2DA', 0.34);
+    this.rimLight.position.set(4.4, 3.8, -4.4);
+    this.scene.add(this.ambientLight, this.hemiLight, this.keyLight, this.rimLight);
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.factory = new CardstockFactory(maxAniso);
@@ -303,7 +309,7 @@ export class RainbowStudioRuntime {
   }
 
   async init(): Promise<void> {
-    await this.actionRegistry.loadHumanoidLibrary('/assets/rigs/humanoid');
+    // Instant procedural rig initialization (zero blocking GLB network fetches!)
     const creatures = await loadCreatureRigs(this.actionRegistry, this.factory);
 
     this.humanRig = new PaperHumanRig(this.actionRegistry, this.factory);
@@ -325,7 +331,7 @@ export class RainbowStudioRuntime {
     }
 
     this._applyActorVisibility();
-    this._computeCameraGoals(this.state.cameraPreset, this.state.actor);
+    this._computeCameraGoals(this.state.cameraPreset, this.state.actor, this.state.action);
     this.camera.position.copy(this.camGoalPos);
     this.controls.target.copy(this.camGoalTarget);
     this.controls.update();
@@ -346,7 +352,7 @@ export class RainbowStudioRuntime {
   }
 
   getActiveDotCount(): number {
-    if (this.state.mode === 'journey') return 68;
+    if (this.state.mode === 'journey') return 69; // 13 + 12 + 16 + 15 + 13
     return ACTOR_BLUEPRINTS[this.state.actor].dotCount;
   }
 
@@ -372,7 +378,7 @@ export class RainbowStudioRuntime {
 
   private _applyMoodToScene(mood: typeof this.sandboxMood): void {
     this.stage.applyMood(mood);
-    (this.scene.background as THREE.Color).set(mood.fogHex);
+    (this.scene.background as THREE.Color).set(mood.skyTopHex);
     (this.scene.fog as THREE.FogExp2).color.set(mood.fogHex);
     this.keyLight.color.set(mood.keyLightHex);
     this.keyLight.intensity = mood.keyIntensity;
@@ -381,32 +387,32 @@ export class RainbowStudioRuntime {
     this.rimLight.color.set(mood.rimHex);
   }
 
-  private _computeCameraGoals(preset: CameraPreset, actor: ActorId): void {
+  private _computeCameraGoals(preset: CameraPreset, actor: ActorId, action: ActionMode = this.state.action): void {
     const bp = ACTOR_BLUEPRINTS[actor];
     const distMap: Record<ActorId, number> = {
-      human: 8.9,
-      bird: 6.9,
-      dog: 6.6,
-      cobra: 6.4,
-      tortoise: 5.5,
+      human: action === 'jump' ? 11.4 : 8.6,
+      bird: 6.4,
+      dog: 6.8,
+      cobra: 6.8,
+      tortoise: 5.6,
     };
     const targetYMap: Record<ActorId, number> = {
-      human: 0.90,
-      bird: 0.72,
-      dog: 0.36,
-      cobra: 0.58,
-      tortoise: 0.28,
+      human: action === 'jump' ? 1.48 : 0.96,
+      bird: 1.05,
+      dog: 0.68,
+      cobra: 0.72,
+      tortoise: 0.42,
     };
     const baseDist = distMap[actor];
     const targetY = targetYMap[actor];
 
     if (preset === 'closeup') {
-      const cy = bp.closeupY - 0.04;
+      const cy = bp.closeupY;
       this.camGoalTarget.set(0, cy, 0);
-      this.camGoalPos.set(0.26, cy + 0.04, actor === 'human' ? 2.75 : 2.35);
+      this.camGoalPos.set(0.20, cy + 0.04, actor === 'human' ? 2.55 : 2.35);
     } else if (preset === 'threeQuarter') {
       this.camGoalTarget.set(0, targetY, 0);
-      this.camGoalPos.set(baseDist * 0.52, targetY + 0.44, baseDist * 0.80);
+      this.camGoalPos.set(baseDist * 0.52, targetY + 0.42, baseDist * 0.80);
     } else {
       this.camGoalTarget.set(0, targetY, 0);
       this.camGoalPos.set(0, targetY + 0.14, baseDist);
@@ -425,7 +431,7 @@ export class RainbowStudioRuntime {
     this.camera.updateProjectionMatrix();
     if (mode === 'sandbox') {
       this._applyActorVisibility();
-      this._computeCameraGoals(this.state.cameraPreset, this.state.actor);
+      this._computeCameraGoals(this.state.cameraPreset, this.state.actor, this.state.action);
       this.camera.position.copy(this.camGoalPos);
       this.controls.target.copy(this.camGoalTarget);
       this.controls.update();
@@ -446,8 +452,15 @@ export class RainbowStudioRuntime {
     }
     this.state.actor = actor;
     this._applyActorVisibility();
-    this._computeCameraGoals(this.state.cameraPreset, actor);
-    this.camTransitionActive = true;
+    this._computeCameraGoals(this.state.cameraPreset, actor, this.state.action);
+    if (this.exportMode || !this.state.playing) {
+      this.camera.position.copy(this.camGoalPos);
+      this.controls.target.copy(this.camGoalTarget);
+      this.controls.update();
+      this.camTransitionActive = false;
+    } else {
+      this.camTransitionActive = true;
+    }
     this.renderAtFrame(this.state.frame);
     this._emitState();
   }
@@ -462,12 +475,17 @@ export class RainbowStudioRuntime {
       this.camera.fov = 26;
       this.camera.updateProjectionMatrix();
       this._applyActorVisibility();
-      this._computeCameraGoals(this.state.cameraPreset, this.state.actor);
+    }
+    this.state.action = action;
+    this._computeCameraGoals(this.state.cameraPreset, this.state.actor, action);
+    if (this.exportMode || !this.state.playing) {
       this.camera.position.copy(this.camGoalPos);
       this.controls.target.copy(this.camGoalTarget);
       this.controls.update();
+      this.camTransitionActive = false;
+    } else {
+      this.camTransitionActive = true;
     }
-    this.state.action = action;
     this.state.frame = 0;
     this.fracFrame = 0;
     this.renderAtFrame(0);
@@ -517,7 +535,7 @@ export class RainbowStudioRuntime {
   setCameraPreset(preset: CameraPreset): void {
     this.state.cameraPreset = preset;
     if (this.state.mode === 'journey') return;
-    this._computeCameraGoals(preset, this.state.actor);
+    this._computeCameraGoals(preset, this.state.actor, this.state.action);
     if (this.exportMode || !this.state.playing) {
       this.camera.position.copy(this.camGoalPos);
       this.controls.target.copy(this.camGoalTarget);
@@ -570,7 +588,6 @@ export class RainbowStudioRuntime {
       this.lastEffectiveExplode =
         manual !== null ? manual : this.state.pulseZEnabled ? j.explodePulse : 0;
 
-      // Smooth time-of-day rainbow mood grading + glowing fireflies
       this._applyMoodToScene(j.mood);
 
       // Dynamic camera choreography + subtle Dutch tilt
@@ -583,10 +600,9 @@ export class RainbowStudioRuntime {
         this.camera.rotateZ(j.cameraRoll);
       }
 
-      // Infinite 5-layer rainbow parallax scroll + deterministic particle cues
-      this.stage.update(t, j.scrollX, j.particleCues);
+      // 5-layer matte cardstock parallax scroll + corner fern framing anchored to viewport corners
+      this.stage.update(t, j.scrollX, j.particleCues, this.camera);
 
-      // Fade plane at end of 50s act
       if (j.fadeOut > 0.005) {
         this.fadeMesh.visible = true;
         this.fadeMat.opacity = j.fadeOut;
@@ -627,6 +643,7 @@ export class RainbowStudioRuntime {
           lookTarget: j.bird.lookTarget,
           pulseZEnabled: this.state.pulseZEnabled,
           manualExplode: manual,
+          facingDir: j.bird.facingDir,
         });
       }
 
@@ -643,6 +660,7 @@ export class RainbowStudioRuntime {
           lookTarget: j.dog.lookTarget,
           pulseZEnabled: this.state.pulseZEnabled,
           manualExplode: manual,
+          facingDir: j.dog.facingDir,
         });
       }
 
@@ -659,6 +677,7 @@ export class RainbowStudioRuntime {
           lookTarget: j.cobra.lookTarget,
           pulseZEnabled: this.state.pulseZEnabled,
           manualExplode: manual,
+          facingDir: j.cobra.facingDir,
         });
       }
 
@@ -675,6 +694,7 @@ export class RainbowStudioRuntime {
           lookTarget: j.tortoise.lookTarget,
           pulseZEnabled: this.state.pulseZEnabled,
           manualExplode: manual,
+          facingDir: j.tortoise.facingDir,
         });
       }
 
@@ -688,35 +708,34 @@ export class RainbowStudioRuntime {
     this.fadeMat.opacity = 0;
     this._applyMoodToScene(this.sandboxMood);
 
-    // Smooth infinite 5-layer parallax scrolling + sandbox paper-punch dust/petal cues
     const scrollX = t * computeSandboxScrollSpeed(this.state.action);
     const sbCues: JourneyParticleCue[] = [];
     if (this.state.action === 'walk' || this.state.action === 'run') {
       sbCues.push({ kind: 'dust', x: -0.18, y: 0.08, z: 0.12, intensity: this.state.action === 'run' ? 0.85 : 0.45 });
     } else if (this.state.action === 'jump') {
       sbCues.push({ kind: 'dust', x: 0, y: 0.08, z: 0.12, intensity: 0.72 });
-      sbCues.push({ kind: 'petal', x: 0, y: 1.55, z: 0.12, intensity: 0.65 });
+      sbCues.push({ kind: 'petal', x: 0, y: 1.85, z: 0.12, intensity: 0.65 });
     }
     if (this.state.expression === 'laugh') {
       sbCues.push({ kind: 'petal', x: 0, y: 1.65, z: 0.18, intensity: 0.78 });
     }
-    this.stage.update(t, scrollX, sbCues);
 
-    // Gentle forward lead-space framing + footfall-synced camera bob during locomotion
     if (!this.camTransitionActive && this.state.cameraPreset === 'front') {
-      const leadX = this.state.action === 'run' ? 0.36 : this.state.action === 'walk' ? 0.22 : 0.0;
-      const swayAmt = this.state.action === 'run' ? 0.20 : this.state.action === 'walk' ? 0.13 : 0.06;
+      const leadX = this.state.action === 'run' ? 0.30 : this.state.action === 'walk' ? 0.18 : 0.0;
+      const swayAmt = this.state.action === 'run' ? 0.14 : this.state.action === 'walk' ? 0.09 : 0.04;
       const bobAmt =
         this.state.action === 'run'
-          ? Math.abs(Math.sin(t * 7.8)) * 0.042
+          ? Math.abs(Math.sin(t * 7.8)) * 0.032
           : this.state.action === 'walk'
-          ? Math.abs(Math.sin(t * 5.2)) * 0.022
+          ? Math.abs(Math.sin(t * 5.2)) * 0.016
           : 0;
       this.camera.position.x = this.camGoalPos.x + leadX + Math.sin(t * 0.9) * swayAmt;
-      this.camera.position.y = this.camGoalPos.y + bobAmt + Math.sin(t * 1.3) * (swayAmt * 0.28);
-      this.controls.target.x = this.camGoalTarget.x + leadX * 0.7;
+      this.camera.position.y = this.camGoalPos.y + bobAmt + Math.sin(t * 1.3) * (swayAmt * 0.24);
+      this.controls.target.x = this.camGoalTarget.x + leadX * 0.6;
       this.controls.update();
     }
+
+    this.stage.update(t, scrollX, sbCues, this.camera);
 
     const effectiveExplode = evaluateExplodePulse(
       t,
@@ -741,13 +760,13 @@ export class RainbowStudioRuntime {
     if (this.state.actor === 'human') {
       res = this.humanRig.evaluateAt(t, this.state.action, this.camera, commonOpts);
     } else if (this.state.actor === 'dog') {
-      res = this.dogRig.evaluateAt(t, this.state.action, this.camera, commonOpts);
+      res = this.dogRig.evaluateAt(t, this.state.action, this.camera, { ...commonOpts, facingDir: 1 });
     } else if (this.state.actor === 'cobra') {
-      res = this.cobraRig.evaluateAt(t, this.state.action, this.camera, commonOpts);
+      res = this.cobraRig.evaluateAt(t, this.state.action, this.camera, { ...commonOpts, facingDir: -1 });
     } else if (this.state.actor === 'bird') {
-      res = this.birdRig.evaluateAt(t, this.state.action, this.camera, commonOpts);
+      res = this.birdRig.evaluateAt(t, this.state.action, this.camera, { ...commonOpts, facingDir: 1 });
     } else if (this.state.actor === 'tortoise') {
-      res = this.tortoiseRig.evaluateAt(t, this.state.action, this.camera, commonOpts);
+      res = this.tortoiseRig.evaluateAt(t, this.state.action, this.camera, { ...commonOpts, facingDir: -1 });
     }
 
     this.lastJumpPhase = res.jumpPhaseLabel;

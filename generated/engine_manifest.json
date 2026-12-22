@@ -1,0 +1,143 @@
+{
+  "schema_version": "3.1",
+  "engine_name": "Rainbow Paper Layers Ecosystem",
+  "topology_primitives": [
+    "AnchorNode",
+    "SymmetryBranch",
+    "SplineChain",
+    "ClusterField",
+    "LatticeArray",
+    "ParallaxSlice"
+  ],
+  "solvers": [
+    "ContactGaitSolver",
+    "PhaseWaveSolver",
+    "BallisticImpulseSolver",
+    "ConstraintIKSolver",
+    "SecondaryPhysicsSolver",
+    "ExternalRigRetargeter",
+    "StateMorphSolver"
+  ],
+  "material_presets": [
+    "matte_cardstock",
+    "translucent_vellum",
+    "metallic_foil",
+    "ink_wash_paper",
+    "emissive_prism"
+  ],
+  "neutral_channels": [
+    "open_state",
+    "aim_vec2",
+    "drive_rms"
+  ],
+  "audio_event_types": [
+    "CONTACT_IMPACT",
+    "MOTION_WHOOSH",
+    "AMBIENCE_BED",
+    "SIGNAL_ENVELOPE",
+    "SCORE_ARC"
+  ],
+  "lut_profiles": [
+    "twilight_matte_v1",
+    "dusk_warm_v1",
+    "deep_indigo_v1",
+    "amber_lantern_v1"
+  ],
+  "export_profiles": {
+    "draft_pipe": "jpeg_0.94",
+    "master_pipe": "png_lossless",
+    "container_resolution": [
+      2560,
+      1440
+    ],
+    "cinema_active_rect": [
+      0,
+      184,
+      2560,
+      1072
+    ],
+    "loudness_profile": "web_stereo_-14lufs"
+  },
+  "external_backends": {
+    "ffmpeg": true,
+    "ffprobe": true,
+    "blender": false,
+    "node": true
+  },
+  "installed_blueprints": [
+    {
+      "blueprint_id": "bird",
+      "display_name": "Sunbird",
+      "dot_count_invariant": 12,
+      "default_material": "matte_cardstock",
+      "states": [
+        "idle",
+        "walk",
+        "run",
+        "jump",
+        "hover"
+      ]
+    },
+    {
+      "blueprint_id": "cobra",
+      "display_name": "Sentinel",
+      "dot_count_invariant": 15,
+      "default_material": "matte_cardstock",
+      "states": [
+        "idle",
+        "walk",
+        "run",
+        "jump",
+        "alert"
+      ]
+    },
+    {
+      "blueprint_id": "dog",
+      "display_name": "Hound",
+      "dot_count_invariant": 16,
+      "default_material": "matte_cardstock",
+      "states": [
+        "idle",
+        "walk",
+        "run",
+        "jump",
+        "alert"
+      ]
+    },
+    {
+      "blueprint_id": "human",
+      "display_name": "Wanderer",
+      "dot_count_invariant": 13,
+      "default_material": "matte_cardstock",
+      "states": [
+        "idle",
+        "walk",
+        "run",
+        "jump",
+        "hover",
+        "alert"
+      ]
+    },
+    {
+      "blueprint_id": "tortoise",
+      "display_name": "Shellkeeper",
+      "dot_count_invariant": 13,
+      "default_material": "matte_cardstock",
+      "states": [
+        "idle",
+        "walk",
+        "run",
+        "jump",
+        "alert"
+      ]
+    }
+  ],
+  "installed_scenes": [
+    {
+      "project_id": "rainbow_clearing_slow_cinema",
+      "title": "Rainbow Clearing \u2014 Slow Cinema",
+      "shot_count": 4,
+      "total_duration_sec": 42.0
+    }
+  ]
+}

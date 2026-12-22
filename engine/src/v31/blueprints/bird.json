@@ -1,0 +1,231 @@
+{
+  "schema_version": "3.1",
+  "blueprint_id": "bird",
+  "display_name": "Sunbird",
+  "subtitle": "12-dot avian blueprint",
+  "rng_seed": 83,
+  "scale_meters": 1.0,
+  "dot_count_invariant": 12,
+  "focus_y_ratio": 1.08,
+  "closeup_y_ratio": 1.32,
+  "style": {
+    "entity_quantize_fps": 24,
+    "default_material": "matte_cardstock",
+    "orientation_mode": "billboard_clamped",
+    "billboard_max_deg": 20.0,
+    "far_side_dimming_pct": 18.0,
+    "cut_edge_noise_ratio": 0.015,
+    "effector_scale_mult": 1.0
+  },
+  "channels": {
+    "open_state": { "type": "float", "range": [0.0, 1.0], "default": 1.0 },
+    "aim_vec2": { "type": "vec2", "range": [-1.0, 1.0], "default": [0.0, 0.0] },
+    "drive_rms": { "type": "float", "range": [0.0, 1.0], "default": 0.0 }
+  },
+  "topology": {
+    "nodes": [
+      {
+        "id": "head",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.30, 1.24, 0.10],
+        "radius_ratio": 0.225,
+        "ring_radii": [1.0, 0.86, 0.72, 0.58],
+        "ring_hollow": [true, true, true, false],
+        "thickness_ratio": 0.044,
+        "z_gap_ratio": 0.013,
+        "bevel_ratio": 0.008,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F0B63A", "#3DA2D4", "#F4E8C9"],
+        "role": "head",
+        "channel_bindings": ["open_state", "aim_vec2", "drive_rms"],
+        "face_spec": {
+          "kind": "avian",
+          "primary_ink": "#1D242B",
+          "accent_hex": "#F0B63A",
+          "card_hex": "#F4E8C9",
+          "cheek_hex": "#E87664",
+          "has_folded_prow": true,
+          "prow_scale": 0.18
+        }
+      },
+      {
+        "id": "chest",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.04, 1.02, 0.04],
+        "radius_ratio": 0.16,
+        "ring_radii": [1.0, 0.72, 0.42],
+        "ring_hollow": [true, false, false],
+        "thickness_ratio": 0.042,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#3DA2D4", "#F0B63A", "#E85D4A"],
+        "role": "body"
+      },
+      {
+        "id": "belly",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [-0.14, 0.88, 0.0],
+        "radius_ratio": 0.132,
+        "ring_radii": [1.0, 0.62],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.040,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#4FB065", "#F4E8C9"],
+        "role": "body"
+      },
+      {
+        "id": "tail",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [-0.44, 0.96, -0.06],
+        "radius_ratio": 0.138,
+        "scale_xy": [1.22, 0.86],
+        "ring_radii": [1.0, 0.72, 0.42],
+        "ring_hollow": [true, false, false],
+        "thickness_ratio": 0.038,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#8B66C4", "#3DA2D4", "#E85D4A"],
+        "far_side": true,
+        "role": "ornament"
+      }
+    ],
+    "groups": [
+      {
+        "id": "wings",
+        "primitive": "SymmetryBranch",
+        "parent": "chest",
+        "socket_offset_ratio": [0.0, 0.18, 0.0],
+        "emits_node_prefix": "wing",
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F0B63A", "#3DA2D4"],
+        "thickness_ratio": 0.038,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "params": {
+          "count": 2,
+          "segments": 3,
+          "symmetry": "bilateral",
+          "far_side_branch": true,
+          "segment_offsets_ratio": [
+            [0.16, 0.04, 0.0],
+            [0.36, 0.20, -0.03],
+            [0.56, 0.30, -0.06]
+          ],
+          "segment_radii_ratio": [0.12, 0.106, 0.10],
+          "segment_scale_xy": [
+            [1.06, 0.90],
+            [1.18, 0.82],
+            [1.26, 0.76]
+          ],
+          "segment_roles": ["wing", "wing", "wing"],
+          "segment_ring_radii": [1.0, 0.68, 0.38],
+          "segment_ring_hollow": [false, false, false],
+          "segment_palettes": [
+            ["#E85D4A", "#F0B63A", "#F4E8C9"],
+            ["#F0B63A", "#4FB065", "#F4E8C9"],
+            ["#3DA2D4", "#8B66C4", "#F0B63A"]
+          ]
+        }
+      },
+      {
+        "id": "feet",
+        "primitive": "SymmetryBranch",
+        "parent": "belly",
+        "socket_offset_ratio": [0.0, -0.16, 0.0],
+        "emits_node_prefix": "foot",
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#F0B63A", "#E85D4A"],
+        "thickness_ratio": 0.036,
+        "z_gap_ratio": 0.010,
+        "bevel_ratio": 0.006,
+        "params": {
+          "count": 2,
+          "segments": 1,
+          "symmetry": "bilateral",
+          "far_side_branch": true,
+          "segment_offsets_ratio": [
+            [0.08, 0.0, 0.04]
+          ],
+          "segment_radii_ratio": [0.064],
+          "segment_scale_xy": [[1.08, 0.84]],
+          "segment_roles": ["effector"],
+          "segment_ring_radii": [1.0, 0.56],
+          "segment_ring_hollow": [false, false]
+        }
+      }
+    ]
+  },
+  "solvers": [
+    {
+      "id": "s_wing_wave",
+      "type": "PhaseWaveSolver",
+      "targets": ["wing_l_0", "wing_l_1", "wing_l_2", "wing_r_0", "wing_r_1", "wing_r_2", "tail"],
+      "params": {
+        "mode": "avian_flap",
+        "freq_idle": 4.2,
+        "freq_walk": 6.8,
+        "freq_run": 9.5,
+        "amp_idle": 0.62,
+        "amp_move": 0.98
+      }
+    },
+    {
+      "id": "s_soar",
+      "type": "BallisticImpulseSolver",
+      "targets": ["head", "chest", "belly", "tail"],
+      "params": {
+        "period_sec": 1.6,
+        "peak_height": 0.65,
+        "hip_base_y": 1.0,
+        "crouch_squash": 0.14
+      }
+    },
+    {
+      "id": "s_ik",
+      "type": "ConstraintIKSolver",
+      "targets": ["head"],
+      "params": { "gaze_lead_frames": 2, "max_gaze_x": 0.85, "max_gaze_y": 0.72 }
+    },
+    {
+      "id": "s_sec",
+      "type": "SecondaryPhysicsSolver",
+      "targets": ["tail", "wing_l_2", "wing_r_2"],
+      "params": { "stiffness": 22.0, "damping": 0.72, "prebake_hz": 48, "amp": 0.045 }
+    },
+    {
+      "id": "s_morph",
+      "type": "StateMorphSolver",
+      "targets": ["head", "chest"],
+      "params": { "breath_period_sec": 2.4, "breath_amp": 0.025, "sway_period_sec": 4.2, "sway_amp": 0.025 }
+    }
+  ],
+  "states": {
+    "idle": { "label": "Hover", "active_solvers": ["s_wing_wave", "s_ik", "s_sec", "s_morph"] },
+    "walk": { "label": "Glide", "active_solvers": ["s_wing_wave", "s_ik", "s_sec", "s_morph"] },
+    "run": { "label": "Flap", "active_solvers": ["s_wing_wave", "s_ik", "s_sec"] },
+    "jump": { "label": "Soar", "active_solvers": ["s_wing_wave", "s_soar", "s_ik", "s_sec"] },
+    "hover": { "label": "Hover", "active_solvers": ["s_wing_wave", "s_ik", "s_sec", "s_morph"] }
+  },
+  "audio_emitters": [
+    { "on_event": "MOTION_WHOOSH", "source_nodes": ["wing_l_2", "wing_r_2"], "surface_class": "feather_paper", "pitch_hz": 680, "volume": 0.42 },
+    { "on_event": "SIGNAL_ENVELOPE", "source_nodes": ["head"], "surface_class": "bird_chirp", "pitch_hz": 1760, "volume": 0.36 }
+  ],
+  "lod": {
+    "collapse_inner_rings_below_px": 36,
+    "fade_decorative_clusters_below_px": 18
+  }
+}

@@ -1,0 +1,278 @@
+{
+  "schema_version": "3.1",
+  "blueprint_id": "dog",
+  "display_name": "Hound",
+  "subtitle": "16-dot quadruped blueprint",
+  "rng_seed": 41,
+  "scale_meters": 1.0,
+  "dot_count_invariant": 16,
+  "focus_y_ratio": 0.68,
+  "closeup_y_ratio": 1.08,
+  "style": {
+    "entity_quantize_fps": 24,
+    "default_material": "matte_cardstock",
+    "orientation_mode": "billboard_clamped",
+    "billboard_max_deg": 18.0,
+    "far_side_dimming_pct": 18.0,
+    "cut_edge_noise_ratio": 0.015,
+    "effector_scale_mult": 1.0
+  },
+  "channels": {
+    "open_state": { "type": "float", "range": [0.0, 1.0], "default": 1.0 },
+    "aim_vec2": { "type": "vec2", "range": [-1.0, 1.0], "default": [0.0, 0.0] },
+    "drive_rms": { "type": "float", "range": [0.0, 1.0], "default": 0.0 }
+  },
+  "topology": {
+    "nodes": [
+      {
+        "id": "head",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.56, 1.11, 0.09],
+        "radius_ratio": 0.245,
+        "ring_radii": [1.0, 0.86, 0.72, 0.58],
+        "ring_hollow": [true, true, true, false],
+        "thickness_ratio": 0.045,
+        "z_gap_ratio": 0.013,
+        "bevel_ratio": 0.008,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F0B63A", "#4FB065", "#F4E8C9"],
+        "role": "head",
+        "channel_bindings": ["open_state", "aim_vec2", "drive_rms"],
+        "face_spec": {
+          "kind": "canine",
+          "primary_ink": "#1D242B",
+          "accent_hex": "#E86E68",
+          "card_hex": "#F4E8C9",
+          "cheek_hex": "#E87664"
+        }
+      },
+      {
+        "id": "neck",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.36, 0.91, 0.04],
+        "radius_ratio": 0.125,
+        "ring_radii": [1.0, 0.62],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.042,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#F0B63A", "#E85D4A"],
+        "role": "body"
+      },
+      {
+        "id": "chest",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [0.16, 0.77, 0.03],
+        "radius_ratio": 0.165,
+        "ring_radii": [1.0, 0.72, 0.42],
+        "ring_hollow": [true, false, false],
+        "thickness_ratio": 0.043,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F0B63A", "#4FB065"],
+        "role": "body"
+      },
+      {
+        "id": "hips",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [-0.22, 0.75, 0.02],
+        "radius_ratio": 0.155,
+        "ring_radii": [1.0, 0.72, 0.42],
+        "ring_hollow": [true, false, false],
+        "thickness_ratio": 0.043,
+        "z_gap_ratio": 0.012,
+        "bevel_ratio": 0.007,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#4FB065", "#3DA2D4", "#8B66C4"],
+        "role": "body"
+      },
+      {
+        "id": "tail_0",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [-0.48, 0.93, -0.02],
+        "radius_ratio": 0.086,
+        "ring_radii": [1.0, 0.60],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.038,
+        "z_gap_ratio": 0.011,
+        "bevel_ratio": 0.006,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#8B66C4", "#F0B63A"],
+        "role": "ornament"
+      },
+      {
+        "id": "tail_1",
+        "primitive": "AnchorNode",
+        "parent": null,
+        "local_offset_ratio": [-0.62, 1.11, -0.04],
+        "radius_ratio": 0.072,
+        "ring_radii": [1.0, 0.60],
+        "ring_hollow": [false, false],
+        "thickness_ratio": 0.036,
+        "z_gap_ratio": 0.010,
+        "bevel_ratio": 0.006,
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F4E8C9"],
+        "role": "ornament"
+      }
+    ],
+    "groups": [
+      {
+        "id": "ears",
+        "primitive": "SymmetryBranch",
+        "parent": "head",
+        "socket_offset_ratio": [0.0, 0.16, -0.03],
+        "emits_node_prefix": "ear",
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#E85D4A", "#F0B63A"],
+        "thickness_ratio": 0.038,
+        "z_gap_ratio": 0.010,
+        "bevel_ratio": 0.006,
+        "params": {
+          "count": 2,
+          "segments": 1,
+          "symmetry": "bilateral",
+          "far_side_branch": true,
+          "roll_deg": -15,
+          "segment_offsets_ratio": [[0.20, 0.0, 0.02]],
+          "segment_radii_ratio": [0.11],
+          "segment_scale_xy": [[0.76, 1.24]],
+          "segment_roles": ["ornament"],
+          "segment_ring_radii": [1.0, 0.58],
+          "segment_ring_hollow": [false, false]
+        }
+      },
+      {
+        "id": "front_legs",
+        "primitive": "SymmetryBranch",
+        "parent": "chest",
+        "socket_offset_ratio": [0.16, -0.35, 0.0],
+        "emits_node_prefix": "fleg",
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#F0B63A", "#4FB065"],
+        "thickness_ratio": 0.040,
+        "z_gap_ratio": 0.011,
+        "bevel_ratio": 0.007,
+        "params": {
+          "count": 2,
+          "segments": 2,
+          "symmetry": "bilateral",
+          "far_side_branch": true,
+          "segment_offsets_ratio": [
+            [0.05, 0.0, 0.12],
+            [0.05, -0.305, 0.14]
+          ],
+          "segment_radii_ratio": [0.092, 0.102],
+          "segment_scale_xy": [[1.0, 1.0], [1.10, 0.86]],
+          "segment_roles": ["limb", "effector"],
+          "segment_ring_radii": [1.0, 0.68, 0.40],
+          "segment_ring_hollow": [true, false, false],
+          "segment_palettes": [
+            ["#F0B63A", "#4FB065", "#F4E8C9"],
+            ["#E85D4A", "#F0B63A", "#3DA2D4"]
+          ]
+        }
+      },
+      {
+        "id": "rear_legs",
+        "primitive": "SymmetryBranch",
+        "parent": "hips",
+        "socket_offset_ratio": [-0.12, -0.33, 0.0],
+        "emits_node_prefix": "rleg",
+        "lod_tier": "structural",
+        "material": "matte_cardstock",
+        "palette": ["#3DA2D4", "#8B66C4"],
+        "thickness_ratio": 0.040,
+        "z_gap_ratio": 0.011,
+        "bevel_ratio": 0.007,
+        "params": {
+          "count": 2,
+          "segments": 2,
+          "symmetry": "bilateral",
+          "far_side_branch": true,
+          "segment_offsets_ratio": [
+            [0.05, 0.0, 0.12],
+            [0.05, -0.305, 0.14]
+          ],
+          "segment_radii_ratio": [0.094, 0.102],
+          "segment_scale_xy": [[1.0, 1.0], [1.10, 0.86]],
+          "segment_roles": ["limb", "effector"],
+          "segment_ring_radii": [1.0, 0.68, 0.40],
+          "segment_ring_hollow": [true, false, false],
+          "segment_palettes": [
+            ["#3DA2D4", "#8B66C4", "#F4E8C9"],
+            ["#4FB065", "#3DA2D4", "#8B66C4"]
+          ]
+        }
+      }
+    ]
+  },
+  "solvers": [
+    {
+      "id": "s_gait",
+      "type": "ContactGaitSolver",
+      "targets": ["fleg_l_1", "fleg_r_1", "rleg_l_1", "rleg_r_1"],
+      "params": { "mode": "quadruped", "stride_x": 0.18, "lift_y": 0.12, "omega": 7.5, "hip_base_y": 0.75 }
+    },
+    {
+      "id": "s_tail_wave",
+      "type": "PhaseWaveSolver",
+      "targets": ["tail_0", "tail_1"],
+      "params": { "mode": "tail_wag", "freq_idle": 5.8, "freq_run": 11.2, "amp_idle": 0.11, "amp_move": 0.16 }
+    },
+    {
+      "id": "s_pounce",
+      "type": "BallisticImpulseSolver",
+      "targets": ["head", "chest", "hips", "neck"],
+      "params": { "period_sec": 1.45, "peak_height": 0.85, "hip_base_y": 0.75, "crouch_squash": 0.24 }
+    },
+    {
+      "id": "s_sec",
+      "type": "SecondaryPhysicsSolver",
+      "targets": ["ear_l_0", "ear_r_0", "tail_1"],
+      "params": { "stiffness": 15.0, "damping": 0.74, "prebake_hz": 48, "amp": 0.05 }
+    },
+    {
+      "id": "s_ik",
+      "type": "ConstraintIKSolver",
+      "targets": ["head"],
+      "params": { "gaze_lead_frames": 3, "max_gaze_x": 0.85, "max_gaze_y": 0.65 }
+    },
+    {
+      "id": "s_morph",
+      "type": "StateMorphSolver",
+      "targets": ["head", "chest"],
+      "params": { "breath_period_sec": 2.6, "breath_amp": 0.025, "sway_period_sec": 4.4, "sway_amp": 0.02 }
+    }
+  ],
+  "states": {
+    "idle": { "label": "Alert", "active_solvers": ["s_tail_wave", "s_ik", "s_sec", "s_morph"] },
+    "walk": { "label": "Trot", "active_solvers": ["s_gait", "s_tail_wave", "s_ik", "s_sec", "s_morph"] },
+    "run": { "label": "Bound", "active_solvers": ["s_gait", "s_tail_wave", "s_ik", "s_sec"] },
+    "jump": { "label": "Pounce", "active_solvers": ["s_pounce", "s_tail_wave", "s_ik", "s_sec"] },
+    "alert": { "label": "Alert", "active_solvers": ["s_tail_wave", "s_ik", "s_sec", "s_morph"] }
+  },
+  "audio_emitters": [
+    { "on_event": "CONTACT_IMPACT", "source_nodes": ["fleg_r_1", "rleg_r_1"], "surface_class": "soft_paw", "pitch_hz": 210, "volume": 0.48 },
+    { "on_event": "MOTION_WHOOSH", "source_nodes": ["tail_1"], "surface_class": "paper_brush", "pitch_hz": 520, "volume": 0.28 }
+  ],
+  "lod": {
+    "collapse_inner_rings_below_px": 40,
+    "fade_decorative_clusters_below_px": 18
+  }
+}

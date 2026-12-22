@@ -1,10 +1,16 @@
 /**
- * Pure deterministic 50-second multi-actor storyboard ("A Walk Through the Rainbow Clearing").
- * 1,200 frames at native 24fps — zero Three.js or DOM imports so unit tests verify every beat.
+ * Pure deterministic 50-second multi-actor storyboard ("A Walk Through the Rainbow Clearing", v2.0).
+ * 1,200 frames at native 24fps — zero Three.js or DOM imports so unit tests verify every single frame.
+ *
+ * Spatial Staging & Anti-Collision Guarantees:
+ * - Every visible ground actor passes through `enforceGroundSeparation(..., 2.2)` (>= 2.2u horizontal gap).
+ * - Bird ALWAYS flies in the dedicated upper sky lane (`y = 2.6..3.8`) via `clampToSkyLane` — zero totem-pole collisions.
+ * - Human Beat 4 leap executes the full 5-phase ballistic arc (`+1.62u` apex) with Dog safely spaced far-left.
  */
 import {
   type ActionMode,
   type ExpressionId,
+  HUMAN_STANDING_HIP_Y,
   type JourneyMoodSample,
   clampNum,
   evaluateFivePhaseJump,
@@ -13,6 +19,7 @@ import {
   sampleJourneyMood,
   smoothstepNum,
 } from './paperKinematics';
+import { STAGE_LANES, clampToSkyLane, enforceGroundSeparation } from './StageChoreographer';
 
 export const JOURNEY_FPS = 24;
 export const JOURNEY_DURATION_SEC = 50.0;
@@ -27,6 +34,7 @@ export interface JourneyActorState {
   expression: ExpressionId;
   lipSync: boolean;
   scale: number;
+  facingDir: -1 | 1;
   lookTarget: { x: number; y: number } | null;
 }
 
@@ -45,11 +53,11 @@ export interface JourneyFrameState {
   scrollX: number;
   scrollSpeed: number;
   explodePulse: number;
-  fadeOut: number; // 0 = clear, 1 = soft twilight fade
+  fadeOut: number; // 0 = clear, 1 = soft twilight slate fade
   cameraPos: { x: number; y: number; z: number };
   cameraTarget: { x: number; y: number; z: number };
   cameraFov: number;
-  cameraRoll: number; // radians — gentle Dutch tilt on Cobra tension & leap
+  cameraRoll: number;
   mood: JourneyMoodSample;
   particleCues: JourneyParticleCue[];
   human: JourneyActorState;
@@ -61,7 +69,6 @@ export interface JourneyFrameState {
 }
 
 function integrateScroll(t: number): { scrollX: number; scrollSpeed: number } {
-  // Piecewise smooth velocity profile across the 50s act
   const speedAt = (u: number): number => {
     if (u < 7.0) return 0.14;
     if (u < 19.0) return lerpNum(0.14, 1.15, smoothstepNum(7.0, 9.5, u));
@@ -69,7 +76,6 @@ function integrateScroll(t: number): { scrollX: number; scrollSpeed: number } {
     if (u < 30.0) return lerpNum(2.05, 0.55, smoothstepNum(24.5, 28.0, u));
     if (u < 33.4) return lerpNum(0.55, 0.18, smoothstepNum(30.0, 32.0, u));
     if (u < 36.2) {
-      // Subtle slow-motion hang feel near leap apex
       const ju = (u - 33.4) / 2.8;
       const hang = 1.0 - 0.35 * Math.sin(clampNum((ju - 0.25) / 0.5, 0, 1) * Math.PI);
       return 1.12 * hang;
@@ -96,7 +102,6 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
   const { scrollX, scrollSpeed } = integrateScroll(t);
   const mood = sampleJourneyMood(t);
 
-  // Beat title & index
   let beatIndex: 1 | 2 | 3 | 4 | 5 = 1;
   let beatTitle = '1 · Awakening';
   if (t >= 40) {
@@ -113,105 +118,129 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
     beatTitle = '2 · The Bird';
   }
 
-  // Human choreography (open airy contrapposto A-stance at rest, lively walk/run/jump across story)
+  const jumpPeakHeight = HUMAN_STANDING_HIP_Y * 1.8; // +1.62u ballistic peak!
+
+  // ─── Human Choreography (center staging lane) ───
   let hAction: ActionMode = 'idle';
   let hExpr: ExpressionId = 'neutral';
   let hLip = false;
-  let hX = 0;
+  let rawHumanX = 0;
   let hJumpU: number | null = null;
-  const hYOff = 0;
+  let hJumpSample: ReturnType<typeof evaluateFivePhaseJump> | null = null;
 
   if (t < 8.5) {
     hAction = 'idle';
     hExpr = t < 3.0 ? 'neutral' : t < 6.2 ? 'curious' : 'laugh';
+    rawHumanX = 0.0;
   } else if (t < 19.0) {
     hAction = 'walk';
     hExpr = t > 13.5 && t < 17.5 ? 'laugh' : 'curious';
-    hX = lerpNum(0, -0.35, smoothstepNum(9.0, 12.0, t));
+    rawHumanX = lerpNum(0.0, -0.55, smoothstepNum(9.0, 12.2, t));
   } else if (t < 24.5) {
     hAction = 'run';
     hExpr = 'sprint';
-    hX = lerpNum(-0.35, 0.15, smoothstepNum(19.0, 23.0, t));
+    rawHumanX = lerpNum(-0.55, 0.78, smoothstepNum(19.0, 22.8, t));
   } else if (t < 30.0) {
     hAction = 'walk';
     hExpr = t > 25.5 && t < 28.5 ? 'viseme_ah' : 'laugh';
     hLip = t > 25.0 && t < 29.2;
-    hX = lerpNum(0.15, -0.1, smoothstepNum(24.5, 29.0, t));
+    rawHumanX = lerpNum(0.78, 0.35, smoothstepNum(24.5, 29.5, t));
   } else if (t < 33.4) {
     hAction = 'idle';
     hExpr = t < 31.8 ? 'curious' : 'shout';
-    hX = lerpNum(-0.1, -0.48, smoothstepNum(30.0, 32.0, t));
+    rawHumanX = lerpNum(0.35, -0.35, smoothstepNum(30.0, 32.2, t));
   } else if (t < 36.2) {
     hAction = 'jump';
-    // Gentle dreamy hang curve stretching time softly near apex
     const rawU = clampNum((t - 33.4) / 2.8, 0, 0.999);
-    const hangWarped = rawU + Math.sin(rawU * Math.PI * 2) * -0.045;
+    const hangWarped = rawU + Math.sin(rawU * Math.PI * 2) * -0.04;
     hJumpU = clampNum(hangWarped, 0, 0.999);
-    const j = evaluateFivePhaseJump(hJumpU, 0.68);
-    hExpr = j.autoExpression;
-    hX = lerpNum(-0.48, 0.05, smoothstepNum(33.4, 36.2, t));
+    hJumpSample = evaluateFivePhaseJump(hJumpU, jumpPeakHeight);
+    hExpr = hJumpSample.autoExpression;
+    rawHumanX = lerpNum(-0.35, -0.05, smoothstepNum(33.4, 36.2, t));
   } else if (t < 42.5) {
     hAction = 'walk';
     hExpr = 'laugh';
-    hX = lerpNum(0.05, -0.25, smoothstepNum(36.2, 41.0, t));
+    rawHumanX = lerpNum(-0.05, -0.45, smoothstepNum(36.2, 41.0, t));
   } else {
     hAction = 'idle';
     hExpr = t > 44.5 ? 'laugh' : 'neutral';
-    hX = -0.25;
+    rawHumanX = -0.45;
   }
 
-  // Bird encounter (Beat 2 -> returns high-right in Beat 5)
+  // ─── Bird Choreography (DEDICATED UPPER SKY LANE: y = 2.6..3.8 — zero totem-pole collisions!) ───
   const bEnter = smoothstepNum(9.0, 12.2, t);
-  const bExit = smoothstepNum(18.5, 21.8, t);
-  const bReturn = smoothstepNum(41.5, 44.8, t);
-  const birdVis = t >= 8.8 && (t <= 22.0 || t >= 41.2);
-  let birdX = 4.6;
-  let birdY = 0.0;
+  const bExit = smoothstepNum(18.5, 21.6, t);
+  const bReturn = smoothstepNum(41.2, 44.8, t);
+  const birdVis = t >= 8.8 && (t <= 21.8 || t >= 41.0);
+  let birdX = 5.4;
+  let birdY: number = STAGE_LANES.SKY_MIN_Y + 0.35;
   let birdAction: ActionMode = 'run';
   let birdExpr: ExpressionId = 'neutral';
+  let birdFacing: -1 | 1 = -1;
+
   if (t < 22.0) {
-    birdX = lerpNum(4.6, 1.55, bEnter) + bExit * 3.8;
-    birdY = lerpNum(1.25, 0.12, bEnter) + bExit * 1.4;
+    const enterX = lerpNum(5.4, 1.35, bEnter);
+    birdX = enterX + bExit * 4.4;
+    const cruiseY = lerpNum(3.38, 2.76, bEnter) + Math.sin(t * 1.4) * 0.14 + bExit * 0.55;
+    birdY = clampToSkyLane(cruiseY);
     birdAction = t > 12.5 && t < 18.2 ? 'walk' : 'run';
     birdExpr = t > 13.0 && t < 17.5 ? 'laugh' : 'curious';
+    birdFacing = t > 18.4 ? 1 : -1;
   } else {
-    birdX = lerpNum(4.2, 1.75, bReturn);
-    birdY = lerpNum(1.4, 0.85, bReturn);
-    birdAction = 'idle';
+    birdX = lerpNum(5.2, 0.72, bReturn);
+    birdY = clampToSkyLane(lerpNum(3.45, 2.88, bReturn) + Math.sin(t * 1.1) * 0.12);
+    birdAction = t < 44.8 ? 'walk' : 'idle';
     birdExpr = 'laugh';
+    birdFacing = -1;
   }
 
-  // Dog encounter (Beat 3 -> stays fondly left in Beats 4 & 5)
+  // ─── Dog Choreography (Left ground lane, >= 2.2u clear of Human!) ───
   const dEnter = smoothstepNum(18.8, 22.4, t);
-  const dSettle = smoothstepNum(40.0, 44.0, t);
+  const dMakeRoomForLeap = smoothstepNum(29.8, 32.8, t);
   const dogVis = t >= 18.6;
-  const dogX = lerpNum(-4.8, -1.78, dEnter) + lerpNum(0, -0.35, dSettle);
+  const rawDogX = lerpNum(-5.4, -1.95, dEnter) + lerpNum(0, -1.15, dMakeRoomForLeap);
   const dogAction: ActionMode =
     t < 22.5 ? 'run' : t < 29.8 ? 'walk' : t > 33.4 && t < 35.8 ? 'jump' : t > 42.0 ? 'idle' : 'walk';
   const dogExpr: ExpressionId = t > 24.5 && t < 29.2 ? 'laugh' : t > 31.2 && t < 33.5 ? 'shout' : 'neutral';
 
-  // Cobra encounter (Beat 4 -> eases off in Beat 5)
-  const cEnter = smoothstepNum(29.8, 32.8, t);
-  const cExit = smoothstepNum(39.4, 43.2, t);
-  const cobraVis = t >= 29.5 && t <= 43.5;
-  const cobraX = lerpNum(4.9, 1.85, cEnter) + cExit * 3.6;
+  // ─── Cobra Choreography (Right ground lane, exits cleanly before Tortoise settles) ───
+  const cEnter = smoothstepNum(29.8, 32.6, t);
+  const cExit = smoothstepNum(39.0, 41.6, t);
+  const cobraVis = t >= 29.5 && t <= 41.7;
+  const rawCobraX = lerpNum(5.8, 2.45, cEnter) + cExit * 4.2;
   const cobraAction: ActionMode =
-    t < 32.4 ? 'walk' : t < 35.8 ? 'run' : t < 39.2 ? 'walk' : 'idle';
+    t < 32.4 ? 'walk' : t < 35.8 ? 'run' : t < 39.0 ? 'walk' : 'idle';
   const cobraExpr: ExpressionId = t < 35.5 ? 'shout' : 'curious';
 
-  // Tortoise finale (Beat 5)
-  const tEnter = smoothstepNum(40.2, 45.4, t);
-  const tortoiseVis = t >= 40.0;
-  const tortoiseX = lerpNum(4.4, 1.55, tEnter);
+  // ─── Tortoise Finale (Right ground lane, wise head extending LEFT toward Human) ───
+  const tEnter = smoothstepNum(41.4, 45.6, t);
+  const tortoiseVis = t >= 41.2;
+  const rawTortoiseX = lerpNum(5.5, 2.10, tEnter);
   const tortoiseAction: ActionMode = t < 45.8 ? 'walk' : 'idle';
 
+  // ─── STRICT ANTI-COLLISION GROUND CHOREOGRAPHER (>= 2.2 world units!) ───
+  const resolved = enforceGroundSeparation(
+    [
+      { id: 'dog', visible: dogVis, x: rawDogX },
+      { id: 'human', visible: true, x: rawHumanX, pinned: true },
+      { id: 'cobra', visible: cobraVis, x: rawCobraX },
+      { id: 'tortoise', visible: tortoiseVis, x: rawTortoiseX },
+    ],
+    STAGE_LANES.MIN_GROUND_SEPARATION_X
+  );
+
+  const hX = resolved.human;
+  const dogX = resolved.dog;
+  const cobraX = resolved.cobra;
+  const tortoiseX = resolved.tortoise;
+
   // Mutual eye-line targets so actors genuinely look at each other during encounters
-  const humanHeadY = hJumpU !== null ? 1.56 + evaluateFivePhaseJump(hJumpU, 0.68).yOffset : 1.56;
+  const humanHeadY = hJumpSample ? 1.56 + hJumpSample.yOffset : 1.56;
   const humanEyePos = { x: hX, y: humanHeadY };
-  const birdEyePos = { x: birdX, y: birdY + 1.02 };
-  const dogEyePos = { x: dogX, y: 0.72 };
-  const cobraEyePos = { x: cobraX, y: 1.05 };
-  const tortoiseEyePos = { x: tortoiseX + 0.45, y: 0.36 };
+  const birdEyePos = { x: birdX, y: birdY + 0.24 };
+  const dogEyePos = { x: dogX + 0.42, y: 1.05 };
+  const cobraEyePos = { x: cobraX - 0.15, y: 1.30 };
+  const tortoiseEyePos = { x: tortoiseX - 0.55, y: 0.42 };
 
   let humanLook: { x: number; y: number } | null = null;
   if (beatIndex === 2 && birdVis) {
@@ -221,91 +250,96 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
   } else if (beatIndex === 4 && cobraVis) {
     humanLook = cobraEyePos;
   } else if (beatIndex === 5 && tortoiseVis) {
-    humanLook = t > 46.5 ? { x: 0, y: 1.55 } : tortoiseEyePos;
+    humanLook = t > 46.8 ? { x: 0, y: 1.55 } : tortoiseEyePos;
   }
 
-  // Creative 30%-50% Exploded Z breathing focus curve synchronized to story beats
-  let explodePulse = 0.355 + 0.045 * Math.sin(t * 1.9);
+  // Creative Z-breathing focus curve synchronized to story beats & 5-phase jump bloom
+  let explodePulse = 0.34 + 0.04 * Math.sin(t * 1.9);
   if (beatIndex === 2) {
-    explodePulse = 0.395 + 0.075 * Math.sin(t * 3.1);
+    explodePulse = 0.37 + 0.06 * Math.sin(t * 3.0);
   } else if (beatIndex === 3) {
-    explodePulse = 0.41 + 0.08 * Math.sin(t * 4.2);
+    explodePulse = 0.38 + 0.06 * Math.sin(t * 4.0);
   } else if (beatIndex === 4) {
-    const leapBoost = hJumpU !== null ? Math.sin(hJumpU * Math.PI) * 0.09 : 0;
-    explodePulse = 0.395 + leapBoost + 0.03 * Math.sin(t * 4.8);
+    explodePulse = hJumpSample
+      ? clampNum(hJumpSample.jumpExplode, 0.05, 0.46)
+      : 0.36 + 0.04 * Math.sin(t * 4.4);
   } else if (beatIndex === 5) {
-    explodePulse = 0.34 + 0.04 * Math.sin(t * 1.6);
+    explodePulse = 0.33 + 0.03 * Math.sin(t * 1.6);
   }
-  explodePulse = clampNum(explodePulse, 0.30, 0.50);
+  if (!hJumpSample) {
+    explodePulse = clampNum(explodePulse, 0.30, 0.50);
+  }
 
-  // Cinematic camera choreography with shot language, Dutch roll, and damped landing recoil
-  const breatheX = Math.sin(t * 0.62) * 0.14;
-  const breatheY = Math.sin(t * 0.85) * 0.06;
+  // Cinematic camera choreography framing Ground + High Jump Apex + Bird Sky Lane cleanly
+  const breatheX = Math.sin(t * 0.62) * 0.10;
+  const breatheY = Math.sin(t * 0.85) * 0.04;
   const walkBob =
     hAction === 'run'
-      ? Math.abs(Math.sin(t * 7.8)) * 0.042
+      ? Math.abs(Math.sin(t * 7.8)) * 0.036
       : hAction === 'walk'
-      ? Math.abs(Math.sin(t * 5.2)) * 0.022
+      ? Math.abs(Math.sin(t * 5.2)) * 0.018
       : 0;
   const landingRecoil = evaluateLandingRecoil(hJumpU);
 
-  let camZ = 9.0;
-  let camY = 1.10;
+  let camZ = 9.4;
+  let camY = 1.22;
   let camX = 0.0;
-  let tgtY = 0.90;
+  let tgtY = 1.02;
   let tgtX = 0.0;
-  let fov = 26.0;
+  let fov = 26.5;
   let roll = 0.0;
 
   if (t < 9.0) {
-    // Beat 1: Gentle crane-down establishing reveal onto open standing Human
+    // Beat 1: Gentle crane-down establishing reveal onto balanced standing Human
     const k = smoothstepNum(0.0, 9.0, t);
-    camZ = lerpNum(10.0, 8.2, k);
-    camY = lerpNum(1.72, 1.04, smoothstepNum(0.0, 6.2, t));
-    camX = lerpNum(-0.45, 0.22, k);
-    tgtY = lerpNum(1.12, 0.92, smoothstepNum(0.0, 6.2, t));
-    fov = lerpNum(28.0, 25.5, k);
+    camZ = lerpNum(10.2, 8.6, k);
+    camY = lerpNum(1.75, 1.14, smoothstepNum(0.0, 6.2, t));
+    camX = lerpNum(-0.35, 0.15, k);
+    tgtY = lerpNum(1.16, 0.96, smoothstepNum(0.0, 6.2, t));
+    fov = lerpNum(28.0, 26.0, k);
   } else if (t < 19.0) {
-    // Beat 2: Smooth dolly two-shot framing Human + Bird
-    const k = smoothstepNum(9.0, 14.0, t);
-    camZ = lerpNum(8.2, 9.5, k);
-    camX = lerpNum(0.22, 0.78, k);
-    tgtX = lerpNum(0.0, 0.45, k);
-    camY = 1.14;
-    fov = 26.0;
+    // Beat 2: Wide upward-angled two-shot framing Ground Human + Sky-Lane Bird (y = 2.7..3.3)
+    const k = smoothstepNum(9.0, 13.5, t);
+    camZ = lerpNum(8.6, 11.8, k);
+    camX = lerpNum(0.15, 0.45, k);
+    tgtX = lerpNum(0.0, 0.35, k);
+    camY = lerpNum(1.14, 1.72, k);
+    tgtY = lerpNum(0.96, 1.52, k);
+    fov = lerpNum(26.0, 27.5, k);
   } else if (t < 30.0) {
-    // Beat 3: Playful low-to-mid tracking dolly two-shot with Dog
-    const k = smoothstepNum(19.0, 24.0, t);
-    camZ = lerpNum(9.5, 10.6, k);
-    camX = lerpNum(0.78, -0.58, k);
-    tgtX = lerpNum(0.45, -0.50, k);
-    camY = 1.04;
-    fov = lerpNum(26.0, 27.6, smoothstepNum(19.0, 22.0, t));
-    roll = Math.sin(t * 1.1) * 0.008;
+    // Beat 3: Wide playful two-shot framing Dog (left) and Human (right) with >= 2.2u spacing
+    const k = smoothstepNum(19.0, 23.5, t);
+    camZ = lerpNum(11.8, 11.0, k);
+    camX = lerpNum(0.45, -0.45, k);
+    tgtX = lerpNum(0.35, -0.45, k);
+    camY = lerpNum(1.72, 1.18, k);
+    tgtY = lerpNum(1.52, 0.96, k);
+    fov = 27.2;
+    roll = Math.sin(t * 1.1) * 0.006;
   } else if (t < 40.0) {
-    // Beat 4: Anticipatory pull-back + subtle Dutch tilt for Cobra, then soaring leap tracking!
-    const k = smoothstepNum(30.0, 33.4, t);
-    const jumpArc = hJumpU !== null ? Math.sin(hJumpU * Math.PI) : 0;
-    const tension = smoothstepNum(30.2, 32.8, t) * (1.0 - smoothstepNum(33.4, 34.8, t));
-    camZ = lerpNum(10.6, 11.4, k) - jumpArc * 0.55 + tension * 0.45;
-    camX = lerpNum(-0.58, 0.44, k);
-    tgtX = lerpNum(-0.50, 0.38, k);
-    camY = 1.10 + jumpArc * 0.38;
-    tgtY = 0.88 + jumpArc * 0.30;
-    fov = 27.5 + jumpArc * 2.8 - tension * 1.2;
-    roll = tension * -0.032 + jumpArc * 0.018; // ~-1.8 deg Dutch tilt on Cobra stare-down
+    // Beat 4: Wide dramatic staging for Dog (far-left), Human (center ballistic jump +1.62u), Cobra (right)
+    const k = smoothstepNum(30.0, 33.0, t);
+    const jumpArc = hJumpSample ? clampNum(hJumpSample.yOffset / jumpPeakHeight, 0, 1) : 0;
+    const tension = smoothstepNum(30.2, 32.8, t) * (1.0 - smoothstepNum(33.4, 34.6, t));
+    camZ = lerpNum(11.0, 13.2, k) + jumpArc * 0.55;
+    camX = lerpNum(-0.45, 0.15, k);
+    tgtX = lerpNum(-0.45, 0.10, k);
+    camY = lerpNum(1.18, 1.32, k) + jumpArc * 0.72;
+    tgtY = lerpNum(0.96, 1.10, k) + jumpArc * 0.65;
+    fov = 28.0 + jumpArc * 2.2 - tension * 0.9;
+    roll = tension * -0.028 + jumpArc * 0.015;
   } else {
-    // Beat 5: Serene ensemble wide pullback under twilight sky
-    const k = smoothstepNum(40.0, 48.0, t);
-    camZ = lerpNum(11.4, 12.8, k);
-    camX = lerpNum(0.44, 0.0, k);
-    tgtX = lerpNum(0.38, 0.0, k);
-    camY = lerpNum(1.12, 1.38, k);
-    tgtY = lerpNum(0.88, 0.84, k);
-    fov = lerpNum(27.5, 28.5, k);
+    // Beat 5: Serene wide twilight ensemble framing Dog (-3.1), Human (-0.45), Tortoise (+2.1) & Bird (sky y=2.9)
+    const k = smoothstepNum(40.0, 46.5, t);
+    camZ = lerpNum(13.2, 14.2, k);
+    camX = lerpNum(0.15, -0.20, k);
+    tgtX = lerpNum(0.10, -0.20, k);
+    camY = lerpNum(1.32, 1.66, k);
+    tgtY = lerpNum(1.10, 1.42, k);
+    fov = 28.5;
   }
 
-  // Deterministic particle cues (soft dust puffs, laugh petals, bird sparkles)
+  // Deterministic particle cues
   const particleCues: JourneyParticleCue[] = [];
   if (hAction === 'walk' || hAction === 'run') {
     particleCues.push({ kind: 'dust', x: hX - 0.14, y: 0.08, z: 0.14, intensity: hAction === 'run' ? 0.9 : 0.45 });
@@ -317,7 +351,7 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
     particleCues.push({ kind: 'petal', x: hX, y: humanHeadY + 0.16, z: 0.18, intensity: 0.85 });
   }
   if (birdVis) {
-    particleCues.push({ kind: 'sparkle', x: birdX, y: birdY + 0.72, z: -0.22, intensity: 0.75 });
+    particleCues.push({ kind: 'sparkle', x: birdX, y: birdY, z: -0.22, intensity: 0.75 });
   }
   if (dogVis && dogAction === 'run') {
     particleCues.push({ kind: 'dust', x: dogX - 0.25, y: 0.08, z: -0.14, intensity: 0.55 });
@@ -342,12 +376,13 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
     human: {
       visible: true,
       x: hX,
-      yOffset: hYOff,
-      z: 0.12,
+      yOffset: 0,
+      z: 0.14,
       action: hAction,
       expression: hExpr,
       lipSync: hLip,
       scale: 1.0,
+      facingDir: 1,
       lookTarget: humanLook,
     },
     humanJumpU: hJumpU,
@@ -355,44 +390,48 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
       visible: birdVis,
       x: birdX,
       yOffset: birdY,
-      z: -0.25,
+      z: -0.35,
       action: birdAction,
       expression: birdExpr,
       lipSync: false,
-      scale: 0.84,
+      scale: 0.88,
+      facingDir: birdFacing,
       lookTarget: humanEyePos,
     },
     dog: {
       visible: dogVis,
       x: dogX,
       yOffset: 0,
-      z: -0.15,
+      z: -0.16,
       action: dogAction,
       expression: dogExpr,
       lipSync: false,
       scale: 0.96,
+      facingDir: 1,
       lookTarget: cobraVis && t > 30.8 && t < 35.5 ? cobraEyePos : humanEyePos,
     },
     cobra: {
       visible: cobraVis,
       x: cobraX,
       yOffset: 0,
-      z: -0.08,
+      z: -0.06,
       action: cobraAction,
       expression: cobraExpr,
       lipSync: false,
-      scale: 0.94,
+      scale: 0.96,
+      facingDir: -1,
       lookTarget: humanEyePos,
     },
     tortoise: {
       visible: tortoiseVis,
       x: tortoiseX,
       yOffset: 0,
-      z: 0.28,
+      z: 0.24,
       action: tortoiseAction,
       expression: 'neutral',
       lipSync: false,
-      scale: 0.90,
+      scale: 0.94,
+      facingDir: -1,
       lookTarget: humanEyePos,
     },
   };

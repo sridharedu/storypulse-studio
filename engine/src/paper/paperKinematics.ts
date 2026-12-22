@@ -1,33 +1,37 @@
 /**
- * Pure deterministic kinematics, canon constants, jump physics, facial timing,
- * and depth attenuation helpers for the Rainbow Paper Layers Ecosystem.
+ * Pure deterministic kinematics, canon constants, 5-phase ballistic jump physics,
+ * facial viseme timing, figure-8 gait helpers, and dark-cardstock mood grading
+ * for Rainbow Paper Layers Studio v2.0.
  * Zero Three.js or DOM dependencies so every formula is directly unit-testable.
  */
 
 export const PAPER_COLORS = {
-  coral: '#E8624B',
-  gold: '#F2B938',
-  green: '#66B463',
-  sky: '#45A7D5',
-  violet: '#8D6CC1',
-  cream: '#F5ECD7',
-  ink: '#2B2523',
-  blush: '#EA907D',
-  slateDark: '#263C4C',
-  slateMid: '#375366',
-  slateLight: '#4C6C7D',
-  mist: '#D5DDD7',
-  sageDark: '#36504D',
-  sageMid: '#4C6E66',
-  sageLight: '#6F9082',
-  warmLight: '#FFF2DC',
+  coral: '#E85D4A',
+  gold: '#F0B63A',
+  green: '#4FB065',
+  sky: '#3DA2D4',
+  violet: '#8B66C4',
+  cream: '#F4E8C9',
+  ink: '#1D242B',
+  blush: '#EB8B7A',
+  terracotta: '#9B5B44',
+  slateDark: '#1E3447',
+  slateMid: '#2C4C63',
+  slateTrail: '#263844',
+  slateTrailLight: '#334856',
+  deepIndigo: '#202E44',
+  deepTeal: '#1F3F4F',
+  duskyPlum: '#322B47',
+  warmLight: '#F7E7C8',
 } as const;
 
 export const HUMAN_CANON_DOT_COUNT = 13;
 export const BIRD_CANON_DOT_COUNT = 12;
 export const DOG_CANON_DOT_COUNT = 16;
-export const COBRA_CANON_DOT_COUNT = 14;
+export const COBRA_CANON_DOT_COUNT = 15;
 export const TORTOISE_CANON_DOT_COUNT = 13;
+
+export const HUMAN_STANDING_HIP_Y = 0.90;
 
 export type ActorId = 'human' | 'bird' | 'dog' | 'cobra' | 'tortoise';
 export type ActionMode = 'idle' | 'walk' | 'run' | 'jump';
@@ -41,7 +45,7 @@ export type ExpressionId =
   | 'viseme_o'
   | 'viseme_ah'
   | 'shout';
-export type MouthViseme = 'closed' | 'o' | 'ah' | 'shout';
+export type MouthViseme = 'closed' | 'o' | 'e' | 'ah' | 'shout';
 
 export interface ActorBlueprintMeta {
   id: ActorId;
@@ -61,7 +65,7 @@ export const ACTOR_BLUEPRINTS: Record<ActorId, ActorBlueprintMeta> = {
     dotCount: HUMAN_CANON_DOT_COUNT,
     subtitle: '13-dot canon rig',
     focusY: 0.96,
-    closeupY: 1.54,
+    closeupY: 1.68,
     defaultScale: 1.0,
     actionLabels: { idle: 'Idle', walk: 'Walk', run: 'Run', jump: 'Jump' },
   },
@@ -70,28 +74,28 @@ export const ACTOR_BLUEPRINTS: Record<ActorId, ActorBlueprintMeta> = {
     label: 'Bird',
     dotCount: BIRD_CANON_DOT_COUNT,
     subtitle: '12-dot avian rig',
-    focusY: 0.92,
-    closeupY: 1.18,
+    focusY: 1.12,
+    closeupY: 1.38,
     defaultScale: 1.0,
-    actionLabels: { idle: 'Perch', walk: 'Hop', run: 'Flutter', jump: 'Soar' },
+    actionLabels: { idle: 'Hover', walk: 'Glide', run: 'Flap', jump: 'Soar' },
   },
   dog: {
     id: 'dog',
     label: 'Dog',
     dotCount: DOG_CANON_DOT_COUNT,
     subtitle: '16-dot quadruped rig',
-    focusY: 0.56,
-    closeupY: 0.80,
+    focusY: 0.68,
+    closeupY: 1.08,
     defaultScale: 1.0,
-    actionLabels: { idle: 'Alert', walk: 'Prowl', run: 'Sprint', jump: 'Pounce' },
+    actionLabels: { idle: 'Alert', walk: 'Trot', run: 'Bound', jump: 'Pounce' },
   },
   cobra: {
     id: 'cobra',
     label: 'Cobra',
     dotCount: COBRA_CANON_DOT_COUNT,
-    subtitle: '14-dot serpent rig',
-    focusY: 0.72,
-    closeupY: 1.15,
+    subtitle: '15-dot serpent rig',
+    focusY: 0.78,
+    closeupY: 1.32,
     defaultScale: 1.0,
     actionLabels: { idle: 'Coil', walk: 'Slither', run: 'Flare', jump: 'Strike' },
   },
@@ -100,7 +104,7 @@ export const ACTOR_BLUEPRINTS: Record<ActorId, ActorBlueprintMeta> = {
     label: 'Tortoise',
     dotCount: TORTOISE_CANON_DOT_COUNT,
     subtitle: '13-dot shell rig',
-    focusY: 0.44,
+    focusY: 0.48,
     closeupY: 0.44,
     defaultScale: 1.0,
     actionLabels: { idle: 'Peek', walk: 'Stroll', run: 'Trot', jump: 'Hop' },
@@ -118,6 +122,9 @@ export interface JumpPhaseSample {
   shadowOpacity: number;
   armLift: number;
   kneeTuck: number;
+  kneeSpread: number;
+  footPitch: number;
+  jumpExplode: number; // Z-ring bloom: 0.35..0.45 at apex, 0.05 on descent
   gazeY: number;
   autoExpression: ExpressionId;
 }
@@ -138,130 +145,182 @@ export function smoothstepNum(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Deterministic 5-Phase Ballistic Jump specification:
- *  Phase 1 (0.00 - 0.18): Anticipation crouch, coiled compression, widening shadow
- *  Phase 2 (0.18 - 0.36): Explosive vertical launch stretch, arms thrown up
- *  Phase 3 (0.36 - 0.64): Airborne apex hang, joyful expression, shadow shrinks to 35%
- *  Phase 4 (0.64 - 0.82): Downward descent prep, gaze downward
- *  Phase 5 (0.82 - 1.00): Cushioned landing compression (3 frames) + 2-frame settle + blink
+ * 5-Phase Ballistic Jump (28-frame cadence: 6 / 4 / 8 / 5 / 5):
+ *  1. Anticipation Crouch (0.000 - 0.214, 6f): 35% downward compression, wide knees, head (1.08, 0.90), determined brows.
+ *  2. Launch Stretch      (0.214 - 0.357, 4f): explosive upward arc, head (0.92, 1.10), hands high above shoulders, feet pointed down.
+ *  3. Airborne Apex       (0.357 - 0.643, 8f): high parabolic peak (+1.8x standing hip height = +1.62u), tucked knees, laugh, 35-45% Z-bloom, shadow 0.35.
+ *  4. Descent Reach       (0.643 - 0.821, 5f): feet extend down, gaze downward, Z-rings tighten back to 5% (0.05).
+ *  5. Cushioned Landing   (0.821 - 1.000, 5f): 20% crouch absorb + subtle 1-frame settle bounce + expanding floor shadow.
  */
-export function evaluateFivePhaseJump(uRaw: number, peakHeight = 0.92): JumpPhaseSample {
+export function evaluateFivePhaseJump(
+  uRaw: number,
+  peakHeight = HUMAN_STANDING_HIP_Y * 1.8
+): JumpPhaseSample {
   const u = clampNum(uRaw, 0, 1);
+  const p1End = 6 / 28; // ~0.2143
+  const p2End = 10 / 28; // ~0.3571
+  const p3End = 18 / 28; // ~0.6429
+  const p4End = 23 / 28; // ~0.8214
 
-  if (u < 0.18) {
-    const k = smoothstepNum(0, 1, u / 0.18);
+  if (u < p1End) {
+    // Phase 1: Anticipation Crouch (6 frames)
+    const k = smoothstepNum(0, 1, u / p1End);
     return {
       phase: 1,
       phaseLabel: 'Anticipation',
-      yOffset: -0.14 * Math.sin(k * Math.PI * 0.5),
-      verticalStretch: lerpNum(1.0, 0.86, k),
-      headScaleX: lerpNum(1.0, 1.07, k),
-      headScaleY: lerpNum(1.0, 0.93, k),
-      shadowScale: lerpNum(1.0, 1.18, k),
-      shadowOpacity: lerpNum(0.45, 0.56, k),
-      armLift: lerpNum(0.0, -0.35, k),
-      kneeTuck: lerpNum(0.0, 0.4, k),
+      yOffset: 0,
+      verticalStretch: lerpNum(1.0, 0.65, k), // 35% compression toward floor
+      headScaleX: lerpNum(1.0, 1.08, k),
+      headScaleY: lerpNum(1.0, 0.90, k),
+      shadowScale: lerpNum(1.0, 1.24, k),
+      shadowOpacity: lerpNum(0.54, 0.68, k),
+      armLift: lerpNum(0.0, -0.45, k),
+      kneeTuck: 0.0,
+      kneeSpread: lerpNum(0.0, 1.0, k),
+      footPitch: 0.0,
+      jumpExplode: lerpNum(0.10, 0.06, k),
       gazeY: -0.25 * k,
       autoExpression: 'sprint',
     };
   }
 
-  if (u < 0.82) {
-    const airU = (u - 0.18) / 0.64;
+  if (u < p4End) {
+    // Airborne parabolic ballistic arc across Phases 2, 3, and 4
+    const airU = (u - p1End) / (p4End - p1End);
     const yOffset = 4.0 * peakHeight * airU * (1.0 - airU);
     const heightRatio = clampNum(yOffset / Math.max(0.01, peakHeight), 0, 1);
     const shadowScale = lerpNum(1.0, 0.35, heightRatio);
-    const shadowOpacity = lerpNum(0.45, 0.18, heightRatio);
+    const shadowOpacity = lerpNum(0.54, 0.16, heightRatio);
 
-    if (u < 0.36) {
-      const k = smoothstepNum(0, 1, (u - 0.18) / 0.18);
+    if (u < p2End) {
+      // Phase 2: Launch Stretch (4 frames)
+      const k = smoothstepNum(0, 1, (u - p1End) / (p2End - p1End));
       return {
         phase: 2,
         phaseLabel: 'Launch',
         yOffset,
-        verticalStretch: lerpNum(1.12, 1.06, k),
-        headScaleX: lerpNum(0.94, 0.97, k),
-        headScaleY: lerpNum(1.07, 1.04, k),
+        verticalStretch: lerpNum(1.12, 1.08, k),
+        headScaleX: lerpNum(0.92, 0.94, k),
+        headScaleY: lerpNum(1.10, 1.07, k),
         shadowScale,
         shadowOpacity,
-        armLift: lerpNum(0.15, 1.0, k),
+        armLift: lerpNum(0.35, 1.0, k),
         kneeTuck: lerpNum(0.0, 0.25, k),
-        gazeY: 0.55 * (1 - 0.35 * k),
+        kneeSpread: lerpNum(0.35, 0.0, k),
+        footPitch: lerpNum(-0.26, -0.30, k), // Oval feet pointed downward
+        jumpExplode: lerpNum(0.14, 0.35, k),
+        gazeY: 0.52 * (1 - 0.3 * k),
         autoExpression: 'viseme_o',
       };
     }
 
-    if (u < 0.64) {
-      const k = smoothstepNum(0, 1, (u - 0.36) / 0.28);
+    if (u < p3End) {
+      // Phase 3: Airborne Apex (8 frames)
+      const k = smoothstepNum(0, 1, (u - p2End) / (p3End - p2End));
+      const apexBell = Math.sin(k * Math.PI);
       return {
         phase: 3,
         phaseLabel: 'Apex',
         yOffset,
         verticalStretch: 1.0,
-        headScaleX: 1.0,
-        headScaleY: 1.0,
+        headScaleX: 1.0 + apexBell * 0.02,
+        headScaleY: 1.0 - apexBell * 0.02,
         shadowScale,
         shadowOpacity,
-        armLift: 1.0 - 0.18 * Math.sin(k * Math.PI),
-        kneeTuck: 0.55 * Math.sin(k * Math.PI * 0.5 + 0.3),
-        gazeY: lerpNum(0.25, -0.1, k),
+        armLift: lerpNum(1.0, 0.85, k),
+        kneeTuck: 0.55 + 0.45 * apexBell, // Knees tuck cleanly upward
+        kneeSpread: 0.25 * apexBell,
+        footPitch: lerpNum(-0.20, 0.12, k),
+        jumpExplode: 0.35 + 0.10 * apexBell, // 35%-45% Z-ring bloom accent!
+        gazeY: lerpNum(0.20, -0.15, k),
         autoExpression: 'laugh',
       };
     }
 
-    const k = smoothstepNum(0, 1, (u - 0.64) / 0.18);
+    // Phase 4: Descent Reach (5 frames)
+    const k = smoothstepNum(0, 1, (u - p3End) / (p4End - p3End));
     return {
       phase: 4,
       phaseLabel: 'Descent',
       yOffset,
       verticalStretch: lerpNum(1.0, 1.08, k),
-      headScaleX: lerpNum(1.0, 0.96, k),
-      headScaleY: lerpNum(1.0, 1.04, k),
+      headScaleX: lerpNum(0.98, 0.94, k),
+      headScaleY: lerpNum(1.02, 1.07, k),
       shadowScale,
       shadowOpacity,
-      armLift: lerpNum(0.75, 0.18, k),
-      kneeTuck: lerpNum(0.35, 0.0, k),
-      gazeY: lerpNum(-0.2, -0.75, k),
+      armLift: lerpNum(0.75, 0.20, k),
+      kneeTuck: lerpNum(0.45, 0.0, k),
+      kneeSpread: 0.0,
+      footPitch: lerpNum(0.08, -0.22, k), // Feet reach downward toward landing point
+      jumpExplode: lerpNum(0.32, 0.05, k), // Z-rings tighten back to 5%
+      gazeY: lerpNum(-0.25, -0.80, k),
       autoExpression: 'curious',
     };
   }
 
-  // Phase 5: Cushioned landing compression + quick settle bounce + happy blink
-  const landU = (u - 0.82) / 0.18;
-  const compress = Math.sin(clampNum(landU / 0.62, 0, 1) * Math.PI);
-  const settle = landU > 0.62 ? Math.sin(((landU - 0.62) / 0.38) * Math.PI) * 0.03 : 0;
+  // Phase 5: Cushioned Landing (5 frames: 20% crouch absorb + subtle 1-frame settle bounce)
+  const landU = (u - p4End) / (1.0 - p4End);
+  const compress = Math.sin(clampNum(landU / 0.68, 0, 1) * Math.PI);
+  const settle = landU > 0.68 ? Math.sin(((landU - 0.68) / 0.32) * Math.PI) * 0.045 : 0;
   return {
     phase: 5,
     phaseLabel: 'Landing',
-    yOffset: -0.12 * compress + settle,
-    verticalStretch: 1.0 - 0.14 * compress + settle,
-    headScaleX: 1.0 + 0.08 * compress,
-    headScaleY: 1.0 - 0.07 * compress,
-    shadowScale: 1.0 + 0.16 * compress,
-    shadowOpacity: 0.45 + 0.12 * compress,
-    armLift: lerpNum(0.15, 0.0, landU),
-    kneeTuck: 0.35 * compress,
-    gazeY: lerpNum(-0.4, 0.0, landU),
-    autoExpression: landU < 0.68 ? 'blink' : 'neutral',
+    yOffset: settle,
+    verticalStretch: 1.0 - 0.20 * compress + settle,
+    headScaleX: 1.0 + 0.07 * compress - settle * 0.5,
+    headScaleY: 1.0 - 0.08 * compress + settle * 0.5,
+    shadowScale: 1.0 + 0.20 * compress,
+    shadowOpacity: 0.54 + 0.14 * compress,
+    armLift: lerpNum(0.18, 0.0, landU),
+    kneeTuck: 0.0,
+    kneeSpread: 0.55 * compress,
+    footPitch: 0.0,
+    jumpExplode: lerpNum(0.05, 0.10, landU),
+    gazeY: lerpNum(-0.45, 0.0, landU),
+    autoExpression: landU < 0.65 ? 'blink' : 'neutral',
   };
 }
 
 /**
- * Depth-based shade attenuation: 12-18% darker on far-side limbs so overlapping
+ * True biological figure-8 foot lift arc with heel-strike tilt and toe-off push.
+ * `phase` in [0, 2*PI): [0..PI) is stance push-back, [PI..2*PI) is swing lift-forward.
+ */
+export function evaluateFigure8FootArc(
+  phase: number,
+  strideHalfX: number,
+  liftHeight: number
+): { x: number; y: number; pitch: number } {
+  const p = ((phase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  // Horizontal sweep: stance moves backward smoothly, swing accelerates forward
+  const x = -Math.cos(p) * strideHalfX;
+  // Vertical lift only during swing half (p in [PI, 2*PI)) + subtle figure-8 inflection
+  const isSwing = p >= Math.PI;
+  const swingU = isSwing ? (p - Math.PI) / Math.PI : 0;
+  const y = isSwing ? Math.sin(swingU * Math.PI) * liftHeight : 0;
+  // Heel-strike pitch (+0.26 rad) at end of swing, toe-off (-0.28 rad) leaving stance (clamped within ±18° = 0.31 rad)
+  const rawPitch = isSwing
+    ? lerpNum(-0.28, 0.26, smoothstepNum(0.08, 0.92, swingU))
+    : lerpNum(0.20, -0.26, smoothstepNum(0.0, 1.0, p / Math.PI));
+  const pitch = clampNum(rawPitch, -0.31, 0.31);
+  return { x, y, pitch };
+}
+
+/**
+ * Depth-based shade attenuation: up to 18% darker on far-side limbs so overlapping
  * disconnected dots stay unmistakably legible in side / 3/4 views.
  */
 export function computeDepthAttenuation(
   relativeDepthZ: number,
   depthRange = 0.35,
-  maxDim = 0.16
+  maxDim = 0.18
 ): number {
-  const clampedMax = clampNum(maxDim, 0.12, 0.18);
+  const clampedMax = clampNum(maxDim, 0.12, 0.20);
   const normalized = clampNum(-relativeDepthZ / Math.max(0.05, depthRange), 0, 1);
   return 1.0 - normalized * clampedMax;
 }
 
 /**
- * Deterministic natural blink cycle spaced every 2.8s - 4.5s.
+ * Deterministic natural 3-frame squash-close blink cycle spaced every 2.8s - 4.5s.
  * Returns eyelid closure in [0, 1].
  */
 export function evaluateDeterministicBlink(t: number, seed = 17): number {
@@ -270,7 +329,7 @@ export function evaluateDeterministicBlink(t: number, seed = 17): number {
   const cycleIndex = Math.floor(safeT / basePeriod);
   const jitter = ((Math.abs(Math.sin((cycleIndex + seed) * 78.233)) * 19234.17) % 1) * 0.45;
   const localT = (safeT % basePeriod) - jitter;
-  const blinkDur = 0.16;
+  const blinkDur = 3 / 24; // Crisp 3-frame squash blink at 24fps
   if (localT >= 0 && localT <= blinkDur) {
     return Math.sin((localT / blinkDur) * Math.PI);
   }
@@ -286,7 +345,6 @@ export function evaluateSaccadicGaze(t: number, seed = 31): { x: number; y: numb
   const hy = Math.sin((step + seed + 7) * 78.233) * 28461.91;
   const rx = ((hx - Math.floor(hx)) * 2 - 1) * 0.55;
   const ry = ((hy - Math.floor(hy)) * 2 - 1) * 0.30;
-  // Blend softly across first 0.12s of each saccade
   const local = Math.max(0, t) % 1.9;
   const k = smoothstepNum(0, 0.14, local);
   const prevStep = Math.max(0, step - 1);
@@ -316,23 +374,22 @@ export function evaluateHeadLagTime(t: number, fps = 24): number {
 }
 
 /**
- * Maps normalized 24fps audio RMS loudness [0..1] to the 4 mouth viseme states.
+ * Maps normalized 24fps audio RMS loudness [0..1] to the 4 crisp mouth viseme states:
+ * `closed`, `o`, `e`, `ah` (with high shout peaks mapped into expressive `ah`).
  */
 export function evaluateLipSyncViseme(rms: number): MouthViseme {
   const v = clampNum(rms, 0, 1);
   if (v < 0.12) return 'closed';
-  if (v < 0.38) return 'o';
-  if (v < 0.72) return 'ah';
-  return 'shout';
+  if (v < 0.36) return 'o';
+  if (v < 0.64) return 'e';
+  return 'ah';
 }
 
 /**
- * Deterministic multi-syllable synthetic speech RMS curve for live lip-sync testing
- * without requiring microphone permissions.
+ * Deterministic multi-syllable synthetic speech RMS curve for live lip-sync testing.
  */
 export function sampleSyntheticSpeechRms(t: number): number {
   const cyc = ((t % 3.6) + 3.6) % 3.6;
-  // Brief natural pause between spoken phrases
   if (cyc > 2.9) return 0.04;
   const syll = Math.abs(Math.sin(cyc * 7.8)) * 0.65 + Math.abs(Math.sin(cyc * 3.1 + 0.7)) * 0.35;
   const gate = smoothstepNum(0.0, 0.15, cyc) * (1 - smoothstepNum(2.65, 2.9, cyc));
@@ -340,21 +397,21 @@ export function sampleSyntheticSpeechRms(t: number): number {
 }
 
 /**
- * Computes exact Z-axis spacing for concentric cardstock layers, smoothly expanding
- * from physical thickness (0.5mm-1.5mm scaled to studio units) to exploded stack view.
+ * Computes exact Z-axis spacing for concentric cardstock layers, preserving physical
+ * thickness (0.04–0.06 units) and smoothly expanding into exploded stack inspection.
  */
 export function computeRingZOffset(
   layerIndex: number,
   baseThickness: number,
   explodedAmount: number,
-  explodedSpread = 0.095
+  explodedSpread = 0.125
 ): number {
   const exp = clampNum(explodedAmount, 0, 1);
   return layerIndex * (baseThickness + exp * explodedSpread);
 }
 
 /**
- * 5-Layer infinite parallax scroll speed ratios (L0 sky -> L4 foreground silhouettes).
+ * 5-Layer infinite parallax scroll speed ratios (L0 sky -> L4 foreground corners).
  */
 export const PARALLAX_SPEEDS = {
   L0: 0.03,
@@ -371,16 +428,12 @@ export function computeSandboxScrollSpeed(action: ActionMode): number {
     case 'walk':
       return 1.18;
     case 'jump':
-      return 1.42;
+      return 1.35;
     default:
-      return 0.08;
+      return 0.06;
   }
 }
 
-/**
- * Enforces outward horizontal clearance away from torso center X regardless of
- * Mixamo facing yaw so left/right hands and elbows can never collapse into the body.
- */
 export function computeOutwardArmOffset(
   limbX: number,
   torsoCenterX: number,
@@ -396,8 +449,7 @@ export function computeOutwardArmOffset(
 
 /**
  * Creative Exploded Z breathing focus pulse oscillating inside [0.30, 0.50]
- * whenever active actions or expressive states play.
- * Manual slider override (> 0) takes priority for CAD-style 0-100% ring inspection.
+ * whenever active actions or expressive states play (or tightened to 0.05..0.45 during jump).
  */
 export function evaluateExplodePulse(
   t: number,
@@ -419,28 +471,28 @@ export function evaluateExplodePulse(
     expression === 'curious' ||
     expression === 'sprint';
 
-  let base = 0.345;
-  let amp = 0.045;
+  let base = 0.34;
+  let amp = 0.04;
   let freq = 1.65;
 
   if (action === 'walk') {
-    base = 0.375;
-    amp = 0.065;
-    freq = 3.2;
+    base = 0.365;
+    amp = 0.055;
+    freq = 3.0;
   } else if (action === 'run') {
-    base = 0.415;
-    amp = 0.085;
-    freq = 5.4;
+    base = 0.405;
+    amp = 0.075;
+    freq = 5.0;
   } else if (action === 'jump') {
-    base = 0.41;
-    amp = 0.09;
-    freq = 3.8;
+    base = 0.40;
+    amp = 0.08;
+    freq = 3.6;
   }
 
   if (isExpressive) {
-    base = Math.min(0.43, base + 0.03);
-    amp = Math.min(0.095, amp + 0.02);
-    freq += 0.6;
+    base = Math.min(0.42, base + 0.025);
+    amp = Math.min(0.085, amp + 0.015);
+    freq += 0.5;
   }
 
   const wave = Math.sin(t * freq) * 0.68 + Math.sin(t * (freq * 0.47) + 1.1) * 0.32;
@@ -449,23 +501,17 @@ export function evaluateExplodePulse(
 
 /**
  * Maps effective explodedAmount [0..1] to stack Y-axis oblique fan angle (radians).
- * The 0.30-0.50 creative pulse range adds a delicate lively shimmer keeping faces
- * front-readable; above 0.52 smoothly opens into full 3D side-fanned inspection.
  */
 export function evaluateStackFanYaw(explodedAmount: number): number {
   const e = clampNum(explodedAmount, 0, 1);
   if (e <= 0.005) return 0;
   if (e <= 0.52) {
-    return lerpNum(0.0, 0.27, e / 0.52);
+    return lerpNum(0.0, 0.22, e / 0.52);
   }
   const k = smoothstepNum(0.52, 1.0, e);
-  return lerpNum(0.27, 0.72, k);
+  return lerpNum(0.22, 0.68, k);
 }
 
-/**
- * Keeps upper-arm / forearm dots on a consistent arc radius from the shoulder pivot
- * while guaranteeing horizontal clearance outward from the torso center X.
- */
 export function constrainArmArc(
   shoulderX: number,
   shoulderY: number,
@@ -508,10 +554,6 @@ export function constrainArmArc(
   return { x, y };
 }
 
-/**
- * Staggered head-to-feet accordion wave-cascade for the creative 30%-50% Z-pulse.
- * When manualOverride > 0.001, returns uniform CAD inspection spacing with zero ripple.
- */
 export function evaluateCascadedExplodePulse(
   basePulse: number,
   t: number,
@@ -524,15 +566,15 @@ export function evaluateCascadedExplodePulse(
     return clampNum(manualOverride, 0, 1);
   }
   if (!enabled) return 0;
+  // Allow explicit jump tighten/bloom overrides below 0.30 (e.g., 0.05 on descent)
+  if (basePulse < 0.28) {
+    return clampNum(basePulse, 0.04, 0.50);
+  }
   const normIdx = totalDots > 1 ? clampNum(dotOrder / (totalDots - 1), 0, 1) : 0;
-  const wave = Math.sin(t * 2.85 - normIdx * Math.PI * 1.45) * 0.055;
+  const wave = Math.sin(t * 2.85 - normIdx * Math.PI * 1.45) * 0.045;
   return clampNum(basePulse + wave, 0.30, 0.50);
 }
 
-/**
- * Computes normalized 2D eye-line gaze vector [-0.85, 0.85] pointing from one actor's
- * face position toward a target world XY point.
- */
 export function computeEyeLineGaze(
   fromX: number,
   fromY: number,
@@ -551,9 +593,6 @@ export function computeEyeLineGaze(
   };
 }
 
-/**
- * Damped 2-frame vertical impact recoil after landing from the 5-phase jump.
- */
 export function evaluateLandingRecoil(jumpU: number | null): number {
   if (jumpU === null || jumpU < 0.82 || jumpU > 0.99) return 0;
   const u = (jumpU - 0.82) / 0.17;
@@ -596,74 +635,79 @@ export function lerpHexColor(a: string, b: string, t: number): string {
   return rgbToHex(lerpNum(ar, br, u), lerpNum(ag, bg, u), lerpNum(ab, bb, u));
 }
 
-const MOOD_SUNRISE: JourneyMoodSample = {
-  skyTopHex: '#8465B8',
-  skyMidHex: '#F39DB0',
-  skyHorizonHex: '#FFE099',
-  fogHex: '#F5C9B2',
-  keyLightHex: '#FFF0D4',
-  keyIntensity: 1.50,
-  hemiSkyHex: '#FFF2EA',
-  hemiGroundHex: '#4F9A7A',
-  rimHex: '#FFC2D4',
-  l1TintHex: '#FFEAD8',
-  l2TintHex: '#FFF2E6',
-  l3TintHex: '#FFF3DF',
-  sunHaloOpacity: 0.92,
-  fireflyGlow: 0.08,
-  duskFactor: 0.0,
+/**
+ * Calibrated rich dark-cardstock studio moods (NEVER blinding white or washed-out cream!).
+ * Deep twilight slate-blue backdrop (#1e3447 -> #2c4c63) with subtle warm horizon glow
+ * so vibrant rainbow paper-dot characters pop at 100% figure-ground clarity.
+ */
+const MOOD_DAWN_SLATE: JourneyMoodSample = {
+  skyTopHex: '#1B2D40',
+  skyMidHex: '#274359',
+  skyHorizonHex: '#565A6C',
+  fogHex: '#243A4D',
+  keyLightHex: '#FFF0D6',
+  keyIntensity: 1.08,
+  hemiSkyHex: '#7A9CB8',
+  hemiGroundHex: '#1E2D38',
+  rimHex: '#8FB7D4',
+  l1TintHex: '#D8DEE8',
+  l2TintHex: '#E6E4DE',
+  l3TintHex: '#DCE3E6',
+  sunHaloOpacity: 0.42,
+  fireflyGlow: 0.14,
+  duskFactor: 0.25,
 };
 
-const MOOD_MEADOW: JourneyMoodSample = {
-  skyTopHex: '#5C6EC2',
-  skyMidHex: '#5CBBE2',
-  skyHorizonHex: '#BEECC8',
-  fogHex: '#9FD9CC',
-  keyLightHex: '#FFF9E8',
-  keyIntensity: 1.58,
-  hemiSkyHex: '#F4FAFF',
-  hemiGroundHex: '#459676',
-  rimHex: '#9FEAF2',
-  l1TintHex: '#F0FBFF',
-  l2TintHex: '#F6FFF8',
-  l3TintHex: '#FFF9EE',
-  sunHaloOpacity: 0.85,
-  fireflyGlow: 0.04,
-  duskFactor: 0.0,
+const MOOD_TWILIGHT_STUDIO: JourneyMoodSample = {
+  skyTopHex: '#1E3447',
+  skyMidHex: '#2C4C63',
+  skyHorizonHex: '#4E6272',
+  fogHex: '#263E51',
+  keyLightHex: '#FFF3DC',
+  keyIntensity: 1.14,
+  hemiSkyHex: '#86ACC8',
+  hemiGroundHex: '#21323E',
+  rimHex: '#84C2DA',
+  l1TintHex: '#DFEAEE',
+  l2TintHex: '#ECECE6',
+  l3TintHex: '#E2E9EC',
+  sunHaloOpacity: 0.48,
+  fireflyGlow: 0.12,
+  duskFactor: 0.18,
 };
 
 const MOOD_COBRA_DUSK: JourneyMoodSample = {
-  skyTopHex: '#4E3B82',
-  skyMidHex: '#C76598',
-  skyHorizonHex: '#F9A96A',
-  fogHex: '#CE8294',
-  keyLightHex: '#FFD59E',
-  keyIntensity: 1.42,
-  hemiSkyHex: '#FFD6DF',
-  hemiGroundHex: '#465F6B',
-  rimHex: '#FF9888',
-  l1TintHex: '#EAC0D0',
-  l2TintHex: '#F0D0D6',
-  l3TintHex: '#F4D8C4',
-  sunHaloOpacity: 0.96,
-  fireflyGlow: 0.48,
+  skyTopHex: '#1D253E',
+  skyMidHex: '#333658',
+  skyHorizonHex: '#634E60',
+  fogHex: '#2A304A',
+  keyLightHex: '#FFE2BA',
+  keyIntensity: 1.06,
+  hemiSkyHex: '#8F8CB8',
+  hemiGroundHex: '#1D2834',
+  rimHex: '#D49A96',
+  l1TintHex: '#D4CFE2',
+  l2TintHex: '#E2D8DC',
+  l3TintHex: '#D4D6DC',
+  sunHaloOpacity: 0.52,
+  fireflyGlow: 0.58,
   duskFactor: 0.55,
 };
 
-const MOOD_TWILIGHT: JourneyMoodSample = {
-  skyTopHex: '#352B68',
-  skyMidHex: '#6F58A8',
-  skyHorizonHex: '#C892B8',
-  fogHex: '#6C5E96',
-  keyLightHex: '#FFE4C2',
-  keyIntensity: 1.28,
-  hemiSkyHex: '#D8CCFF',
-  hemiGroundHex: '#2F5B62',
-  rimHex: '#9AE6F5',
-  l1TintHex: '#C6B4E4',
-  l2TintHex: '#D6C8E8',
-  l3TintHex: '#DFD2E2',
-  sunHaloOpacity: 0.65,
+const MOOD_DEEP_TWILIGHT: JourneyMoodSample = {
+  skyTopHex: '#162235',
+  skyMidHex: '#243752',
+  skyHorizonHex: '#464C6B',
+  fogHex: '#1E2F44',
+  keyLightHex: '#FFE8C8',
+  keyIntensity: 1.02,
+  hemiSkyHex: '#7A90BA',
+  hemiGroundHex: '#182632',
+  rimHex: '#7CC0D8',
+  l1TintHex: '#C2CBE0',
+  l2TintHex: '#D2D6E2',
+  l3TintHex: '#CBD4DC',
+  sunHaloOpacity: 0.36,
   fireflyGlow: 1.0,
   duskFactor: 0.88,
 };
@@ -689,19 +733,19 @@ function blendMoods(a: JourneyMoodSample, b: JourneyMoodSample, u: number): Jour
 }
 
 /**
- * Smoothly evolves time-of-day rainbow color grading across the 50-second Journey Act:
- * Sunrise (0-9s) -> Bright Meadow (9-28s) -> Amber-Magenta Cobra Dusk (28-39s) -> Twilight Finale (39-50s).
+ * Smoothly evolves dark matte-cardstock lighting across the 50-second Journey Act:
+ * Dawn Slate (0-11s) -> Twilight Studio (11-27.5s) -> Cobra Dusk (27.5-36.5s) -> Deep Twilight Finale (36.5-50s).
  */
 export function sampleJourneyMood(tRaw: number): JourneyMoodSample {
   const t = clampNum(tRaw, 0, 50);
   if (t < 11.0) {
-    return blendMoods(MOOD_SUNRISE, MOOD_MEADOW, smoothstepNum(3.5, 11.0, t));
+    return blendMoods(MOOD_DAWN_SLATE, MOOD_TWILIGHT_STUDIO, smoothstepNum(3.5, 11.0, t));
   }
   if (t < 27.5) {
-    return MOOD_MEADOW;
+    return MOOD_TWILIGHT_STUDIO;
   }
   if (t < 36.5) {
-    return blendMoods(MOOD_MEADOW, MOOD_COBRA_DUSK, smoothstepNum(27.5, 32.8, t));
+    return blendMoods(MOOD_TWILIGHT_STUDIO, MOOD_COBRA_DUSK, smoothstepNum(27.5, 32.8, t));
   }
-  return blendMoods(MOOD_COBRA_DUSK, MOOD_TWILIGHT, smoothstepNum(36.5, 45.5, t));
+  return blendMoods(MOOD_COBRA_DUSK, MOOD_DEEP_TWILIGHT, smoothstepNum(36.5, 45.5, t));
 }

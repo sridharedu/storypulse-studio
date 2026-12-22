@@ -1,17 +1,11 @@
-import { RainbowStudioRuntime } from './paper/RainbowStudioRuntime';
-import {
-  ACTOR_BLUEPRINTS,
-  type ActionMode,
-  type ActorId,
-  type CameraPreset,
-  type ExpressionId,
-} from './paper/paperKinematics';
+import { V31StudioRuntime } from './v31/V31StudioRuntime';
+import { type MaterialPresetId } from './v31/schema';
 
 declare global {
   interface Window {
     renderAtFrame?: (frameIndex: number) => void;
     __STORYPULSE_READY__?: boolean;
-    __STORYPULSE_RUNTIME__?: RainbowStudioRuntime;
+    __STORYPULSE_RUNTIME__?: V31StudioRuntime;
   }
 }
 
@@ -25,134 +19,119 @@ async function boot(): Promise<void> {
   const dockShell = document.getElementById('dockShell') as HTMLElement;
   const dockToggle = document.getElementById('dockToggle') as HTMLButtonElement;
 
-  const metaActor = document.getElementById('metaActor') as HTMLElement;
+  const metaTitle = document.getElementById('metaTitle') as HTMLElement;
+  const metaShot = document.getElementById('metaShot') as HTMLElement;
+  const metaLens = document.getElementById('metaLens') as HTMLElement;
   const metaDots = document.getElementById('metaDots') as HTMLElement;
-  const metaPhaseSep = document.getElementById('metaPhaseSep') as HTMLElement;
-  const metaPhase = document.getElementById('metaPhase') as HTMLElement;
 
   const playBtn = document.getElementById('playBtn') as HTMLButtonElement;
   const scrubber = document.getElementById('scrubber') as HTMLInputElement;
   const frameLabel = document.getElementById('frameLabel') as HTMLElement;
+  const filmBtn = document.getElementById('filmBtn') as HTMLButtonElement;
+  const audioToggle = document.getElementById('audioToggle') as HTMLButtonElement;
+  const aspectBtn = document.getElementById('aspectBtn') as HTMLButtonElement;
+  const blinkBtn = document.getElementById('blinkBtn') as HTMLButtonElement;
+  const lipSyncBtn = document.getElementById('lipSyncBtn') as HTMLButtonElement;
   const explodeSlider = document.getElementById('explodeSlider') as HTMLInputElement;
   const explodeVal = document.getElementById('explodeVal') as HTMLElement;
-  const blinkToggle = document.getElementById('blinkToggle') as HTMLButtonElement;
-  const lipSyncToggle = document.getElementById('lipSyncToggle') as HTMLButtonElement;
-  const pulseZToggle = document.getElementById('pulseZToggle') as HTMLButtonElement;
-  const arcsToggle = document.getElementById('arcsToggle') as HTMLButtonElement;
-  const journeyBtn = document.getElementById('journeyBtn') as HTMLButtonElement;
-  const audioToggle = document.getElementById('audioToggle') as HTMLButtonElement;
-  const download4kBtn = document.getElementById('download4kBtn') as HTMLAnchorElement;
+  const dofSlider = document.getElementById('dofSlider') as HTMLInputElement;
+  const compileForm = document.getElementById('compileForm') as HTMLFormElement;
+  const promptInput = document.getElementById('promptInput') as HTMLInputElement;
+  const compileStatus = document.getElementById('compileStatus') as HTMLElement;
 
   const tabBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.tabBtn'));
   const strips = Array.from(document.querySelectorAll<HTMLElement>('.controlStrip'));
-  const actorBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-actor]'));
-  const actionBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-action]'));
-  const exprBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-expr]'));
+  const bpBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-bp]'));
+  const stateBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-state]'));
+  const moodBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mood]'));
+  const matBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-mat]'));
   const camBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cam]'));
 
   if (exportMode) {
-    dockShell.classList.add('export-hidden');
+    document.body.classList.add('export-mode');
+    dockShell.style.display = 'none';
   }
 
-  // Optional synced storybook chime audio for interactive Journey Act playback
-  let chimeAudio: HTMLAudioElement | null = null;
-  let audioEnabled = true;
+  // Optional synced mastered 48kHz stereo soundtrack (-14.05 LUFS)
+  let audioEl: HTMLAudioElement | null = null;
+  let soundOn = true;
   if (!exportMode) {
-    chimeAudio = new Audio('/out/rainbow_chime_50s.wav');
-    chimeAudio.preload = 'none';
-    chimeAudio.loop = true;
-    chimeAudio.volume = 0.65;
+    audioEl = new Audio('/out/rainbow_clearing_v31_42s.wav');
+    audioEl.preload = 'none';
+    audioEl.loop = true;
+    audioEl.volume = 0.72;
   }
 
-  const syncAudioState = (isJourney: boolean, isPlaying: boolean, frame: number) => {
-    if (!chimeAudio || exportMode) return;
-    if (!isJourney || !isPlaying || !audioEnabled) {
-      chimeAudio.pause();
+  const syncAudio = (isScene: boolean, playing: boolean, frame: number) => {
+    if (!audioEl || exportMode) return;
+    if (!isScene || !playing || !soundOn) {
+      audioEl.pause();
       return;
     }
     const targetSec = frame / 24;
-    if (Math.abs(chimeAudio.currentTime - targetSec) > 0.6) {
-      chimeAudio.currentTime = targetSec;
+    if (Math.abs(audioEl.currentTime - targetSec) > 0.6) {
+      audioEl.currentTime = targetSec;
     }
-    chimeAudio.play().catch(() => {
-      // Ignore autoplay blocks until next user interaction
-    });
+    audioEl.play().catch(() => {});
   };
 
-  // Reveal 4K download link only when rendered MP4 exists on server
-  if (!exportMode) {
-    fetch('/out/rainbow_paper_act_4k_50s.mp4', { method: 'HEAD' })
-      .then((res) => {
-        if (res.ok) download4kBtn.classList.remove('hidden');
-      })
-      .catch(() => {});
-  }
-
-  const runtime = new RainbowStudioRuntime(canvas, {
-    onContextLost: (lost) => {
-      contextWarning.classList.toggle('hidden', !lost);
-    },
+  const runtime = new V31StudioRuntime(canvas, {
+    onContextLost: (lost) => contextWarning.classList.toggle('hidden', !lost),
     onStateChange: (st, meta) => {
-      const bp = ACTOR_BLUEPRINTS[st.actor];
-      const isJourney = st.mode === 'journey';
-      metaActor.textContent = isJourney ? 'Journey Act' : bp.label;
-      metaDots.textContent = isJourney ? '5 actors' : `${meta.dotCount} dots`;
-      const phaseTxt = isJourney ? (meta.beatTitle || meta.jumpPhaseLabel || '') : (meta.jumpPhaseLabel || '');
-      if (phaseTxt) {
-        metaPhaseSep.style.display = 'inline';
-        metaPhase.textContent = phaseTxt;
-      } else {
-        metaPhaseSep.style.display = 'none';
-        metaPhase.textContent = '';
-      }
+      metaTitle.textContent = meta.title;
+      metaShot.textContent = meta.shotTitle;
+      metaLens.textContent = `${meta.lensMm}mm f/${meta.fStop.toFixed(1)}`;
+      metaDots.textContent = `${meta.dotCount} dots`;
 
       document.body.dataset.mode = st.mode;
-      document.body.dataset.actor = st.actor;
-      document.body.dataset.action = st.action;
-      document.body.dataset.camera = st.cameraPreset;
-      document.body.dataset.expression = st.expression;
+      document.body.dataset.framing = st.framingMode;
+      document.body.dataset.material = st.materialOverride ?? 'auto';
+      document.body.dataset.shot = String(meta.shotIndex);
 
       playBtn.textContent = st.playing ? 'Pause' : 'Play';
       scrubber.max = String(Math.max(0, st.totalFrames - 1));
       scrubber.value = String(st.frame);
       frameLabel.textContent = `${st.frame} / ${st.totalFrames} · ${(st.frame / 24).toFixed(2)}s`;
 
-      actorBtns.forEach((b) => b.classList.toggle('active', !isJourney && b.dataset.actor === st.actor));
-      actionBtns.forEach((b) => {
-        const mode = b.dataset.action as ActionMode;
-        b.textContent = bp.actionLabels[mode] ?? mode;
-        b.classList.toggle('active', !isJourney && mode === st.action);
+      filmBtn.classList.toggle('active', st.mode === 'scene');
+      bpBtns.forEach((b) =>
+        b.classList.toggle('active', st.mode === 'solo' && b.dataset.bp === st.activeBlueprintId)
+      );
+      stateBtns.forEach((b) => b.classList.toggle('active', st.mode === 'solo' && b.dataset.state === st.activeStateName));
+      moodBtns.forEach((b) => b.classList.toggle('active', b.dataset.mood === st.moodOverride));
+      matBtns.forEach((b) => {
+        const val = b.dataset.mat === 'auto' ? null : b.dataset.mat;
+        b.classList.toggle('active', st.materialOverride === val);
       });
-      journeyBtn.classList.toggle('active', isJourney);
-      audioToggle.classList.toggle('hidden', !isJourney);
-      audioToggle.classList.toggle('active', audioEnabled);
-      audioToggle.setAttribute('aria-pressed', String(audioEnabled));
-      audioToggle.textContent = audioEnabled ? 'Chimes On' : 'Chimes Off';
+      camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === st.cameraView));
 
-      exprBtns.forEach((b) => b.classList.toggle('active', b.dataset.expr === st.expression));
-      camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === st.cameraPreset));
+      aspectBtn.classList.toggle('active', st.framingMode === 'letterbox');
+      aspectBtn.setAttribute('aria-pressed', String(st.framingMode === 'letterbox'));
+      aspectBtn.textContent = st.framingMode === 'letterbox' ? '2.39:1 On' : '2.39:1';
 
-      blinkToggle.classList.toggle('active', st.autoBlink);
-      blinkToggle.setAttribute('aria-pressed', String(st.autoBlink));
-      lipSyncToggle.classList.toggle('active', st.lipSyncDemo);
-      lipSyncToggle.setAttribute('aria-pressed', String(st.lipSyncDemo));
-      pulseZToggle.classList.toggle('active', st.pulseZEnabled && st.explodedTarget < 0.002);
-      pulseZToggle.setAttribute('aria-pressed', String(st.pulseZEnabled));
-      arcsToggle.classList.toggle('active', st.showMotionArcs);
-      arcsToggle.setAttribute('aria-pressed', String(st.showMotionArcs));
+      blinkBtn.classList.toggle('active', st.openOverride === null);
+      blinkBtn.setAttribute('aria-pressed', String(st.openOverride === null));
 
-      const manualPct = Math.round(st.explodedTarget * 100);
-      const effPct = Math.round(meta.effectiveExplode * 100);
+      lipSyncBtn.classList.toggle('active', st.lipSyncEnabled);
+      lipSyncBtn.setAttribute('aria-pressed', String(st.lipSyncEnabled));
+
+      audioToggle.classList.toggle('active', soundOn);
+      audioToggle.textContent = soundOn ? 'Sound On' : 'Muted';
+
       if (document.activeElement !== explodeSlider) {
-        explodeSlider.value = String(manualPct > 0 ? manualPct : 0);
+        explodeSlider.value = String(Math.round(st.explodedTarget * 100));
       }
-      explodeVal.textContent = `${effPct}%`;
+      explodeVal.textContent = `${Math.round(meta.effectiveExplode * 100)}%`;
 
-      syncAudioState(isJourney, st.playing, st.frame);
+      const errs = st.lastIssues.filter((i) => i.severity === 'error').length;
+      const warns = st.lastIssues.filter((i) => i.severity === 'warning').length;
+      compileStatus.textContent = `${errs} err · ${warns} warn`;
+
+      syncAudio(st.mode === 'scene', st.playing, st.frame);
     },
   });
 
-  // Wire tabs
+  // Tabs
   tabBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.tab;
@@ -165,55 +144,61 @@ async function boot(): Promise<void> {
     });
   });
 
-  // Wire actors, actions, Journey Act, audio, expressions, camera presets
-  actorBtns.forEach((btn) => {
-    btn.addEventListener('click', () => runtime.setActor(btn.dataset.actor as ActorId));
-  });
-  actionBtns.forEach((btn) => {
-    btn.addEventListener('click', () => runtime.setAction(btn.dataset.action as ActionMode));
-  });
-  journeyBtn.addEventListener('click', () => {
-    runtime.setMode('journey');
-    runtime.setPlaying(true);
+  // Cast & Film controls
+  filmBtn.addEventListener('click', () => runtime.resetToFlagshipFilm());
+  bpBtns.forEach((b) => {
+    b.addEventListener('click', () => runtime.setMode('solo', b.dataset.bp));
   });
   audioToggle.addEventListener('click', () => {
-    audioEnabled = !audioEnabled;
+    soundOn = !soundOn;
     const st = runtime.getState();
-    syncAudioState(st.mode === 'journey', st.playing, st.frame);
-    audioToggle.classList.toggle('active', audioEnabled);
-    audioToggle.setAttribute('aria-pressed', String(audioEnabled));
-    audioToggle.textContent = audioEnabled ? 'Chimes On' : 'Chimes Off';
-  });
-  exprBtns.forEach((btn) => {
-    btn.addEventListener('click', () => runtime.setExpression(btn.dataset.expr as ExpressionId));
-  });
-  camBtns.forEach((btn) => {
-    btn.addEventListener('click', () => runtime.setCameraPreset(btn.dataset.cam as CameraPreset));
+    syncAudio(st.mode === 'scene', st.playing, st.frame);
+    audioToggle.classList.toggle('active', soundOn);
+    audioToggle.textContent = soundOn ? 'Sound On' : 'Muted';
   });
 
-  // Wire toggles & sliders
-  blinkToggle.addEventListener('click', () => runtime.setAutoBlink(!runtime.getState().autoBlink));
-  lipSyncToggle.addEventListener('click', () => runtime.setLipSyncDemo(!runtime.getState().lipSyncDemo));
-  pulseZToggle.addEventListener('click', () => {
-    const next = !runtime.getState().pulseZEnabled;
-    if (next) runtime.setExplodedTarget(0); // Return control to auto 30-50% pulse wave
-    runtime.setPulseZEnabled(next);
+  // Acting & Channels
+  stateBtns.forEach((b) => b.addEventListener('click', () => runtime.setStateName(b.dataset.state || 'idle')));
+  moodBtns.forEach((b) =>
+    b.addEventListener('click', () => runtime.setMoodOverride((b.dataset.mood as 'neutral') || 'neutral'))
+  );
+  blinkBtn.addEventListener('click', () => {
+    const next = runtime.getState().openOverride === null ? 0.1 : null;
+    runtime.setOpenOverride(next);
   });
-  arcsToggle.addEventListener('click', () => runtime.setShowMotionArcs(!runtime.getState().showMotionArcs));
-  explodeSlider.addEventListener('input', () => {
-    runtime.setExplodedTarget(Number(explodeSlider.value) / 100);
+  lipSyncBtn.addEventListener('click', () => runtime.setLipSyncEnabled(!runtime.getState().lipSyncEnabled));
+
+  // Craft & Lens
+  matBtns.forEach((b) =>
+    b.addEventListener('click', () => {
+      const v = b.dataset.mat === 'auto' ? null : (b.dataset.mat as MaterialPresetId);
+      runtime.setMaterialOverride(v);
+    })
+  );
+  aspectBtn.addEventListener('click', () => {
+    const next = runtime.getState().framingMode === 'letterbox' ? 'full_16_9' : 'letterbox';
+    runtime.setFramingMode(next);
+  });
+  explodeSlider.addEventListener('input', () => runtime.setExplodedTarget(Number(explodeSlider.value) / 100));
+  dofSlider.addEventListener('input', () => runtime.setDofStrength(Number(dofSlider.value) / 100));
+
+  // Prompt Compiler
+  compileForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    runtime.compileAndLoadPrompt(promptInput.value);
   });
 
-  // Wire transport controls
-  playBtn.addEventListener('click', () => {
-    runtime.setPlaying(!runtime.getState().playing);
-  });
+  // Transport & Camera
+  playBtn.addEventListener('click', () => runtime.setPlaying(!runtime.getState().playing));
   scrubber.addEventListener('input', () => {
     runtime.setPlaying(false);
     runtime.seekFrame(Number(scrubber.value) || 0);
   });
+  camBtns.forEach((b) =>
+    b.addEventListener('click', () => runtime.setCameraView((b.dataset.cam as 'auto') || 'auto'))
+  );
 
-  // Collapsible dock + H shortcut
+  // Collapsible dock + H / Space shortcuts
   let collapsed = false;
   const setCollapsed = (next: boolean) => {
     collapsed = next;
@@ -225,35 +210,29 @@ async function boot(): Promise<void> {
 
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.key === 'h' || e.key === 'H') {
-      setCollapsed(!collapsed);
-    } else if (e.key === ' ') {
+    if (e.key === 'h' || e.key === 'H') setCollapsed(!collapsed);
+    else if (e.key === ' ') {
       e.preventDefault();
       runtime.setPlaying(!runtime.getState().playing);
     }
   });
 
   await runtime.init();
-
   window.__STORYPULSE_RUNTIME__ = runtime;
-  window.renderAtFrame = (frameIndex: number) => {
-    runtime.renderAtFrame(frameIndex);
-  };
+  window.renderAtFrame = (frameIndex: number) => runtime.renderAtFrame(frameIndex);
   window.__STORYPULSE_READY__ = true;
 
   loadingScreen.classList.add('hidden');
-  window.setTimeout(() => {
-    loadingScreen.remove();
-  }, 320);
+  window.setTimeout(() => loadingScreen.remove(), 320);
 
   window.addEventListener('beforeunload', () => {
-    chimeAudio?.pause();
+    audioEl?.pause();
     runtime.dispose();
   });
 }
 
 boot().catch((err) => {
-  console.error('Rainbow Paper Layers Studio boot failed:', err);
+  console.error('Rainbow Paper Layers v3.1 boot failed:', err);
   const msg = document.querySelector('#loadingScreen p');
-  if (msg) msg.textContent = 'Could not load 3D rigs. Please reload the page.';
+  if (msg) msg.textContent = 'Could not load shadowbox engine. Please reload.';
 });

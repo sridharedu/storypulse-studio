@@ -4,34 +4,30 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Rainbow Paper Layers Studio</title>
-  <meta name="description" content="Interactive 24fps 3D animation studio for disconnected rainbow cardstock characters, expressions, and ecosystem rigs." />
+  <meta name="description" content="Universal 24fps shadowbox animation studio for declarative layered cardstock cinema, micro-acting, and mastered sound." />
   <meta property="og:title" content="Rainbow Paper Layers Studio" />
-  <meta property="og:description" content="Interactive 24fps 3D animation studio for disconnected rainbow cardstock characters, expressions, and ecosystem rigs." />
+  <meta property="og:description" content="Universal 24fps shadowbox animation studio for declarative layered cardstock cinema, micro-acting, and mastered sound." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-stage: #263c4c;
-      --surface-dock: rgba(19, 31, 40, 0.92);
+      --bg-stage: #1d3346;
+      --surface-dock: rgba(16, 26, 35, 0.92);
       --surface-ctrl: rgba(244, 239, 224, 0.08);
-      --surface-ctrl-hover: rgba(244, 239, 224, 0.15);
-      --border-hairline: rgba(244, 239, 224, 0.16);
+      --surface-ctrl-hover: rgba(244, 239, 224, 0.16);
+      --border-hairline: rgba(244, 239, 224, 0.15);
       --text-primary: #f4efe0;
-      --text-muted: #b0c0c8;
+      --text-muted: #b0c2cc;
       --accent-gold: #f2b938;
       --accent-coral: #e8624b;
-      --accent-ink: #1b2832;
-      --font-display: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
-      --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --accent-ink: #1a2630;
+      --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+      --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
       --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
       width: 100%;
@@ -66,9 +62,9 @@
       font-size: 20px;
       font-weight: 700;
       letter-spacing: -0.02em;
-      color: #211834;
+      color: #f4efe0;
       line-height: 1.15;
-      text-shadow: 0 1px 12px rgba(255, 250, 238, 0.94), 0 0 22px rgba(255, 250, 238, 0.68);
+      text-shadow: 0 2px 10px rgba(8, 16, 24, 0.85);
     }
 
     #metaLine {
@@ -77,13 +73,20 @@
       align-items: center;
       gap: 8px;
       font-size: 12px;
-      font-weight: 600;
-      color: #362a50;
+      font-weight: 500;
+      color: #c2d4de;
       font-variant-numeric: tabular-nums;
-      text-shadow: 0 1px 10px rgba(255, 250, 238, 0.92), 0 0 16px rgba(255, 250, 238, 0.62);
+      text-shadow: 0 1px 8px rgba(8, 16, 24, 0.88);
     }
 
-    /* Subtle Loading Overlay */
+    /* Pure Zero-HUD Export Mode (?export=1) */
+    body.export-mode #brandHeader,
+    body.export-mode #dockShell,
+    body.export-mode #contextWarning,
+    body.export-mode #loadingScreen {
+      display: none !important;
+    }
+
     #loadingScreen {
       position: fixed;
       inset: 0;
@@ -93,116 +96,82 @@
       align-items: center;
       justify-content: center;
       gap: 14px;
-      background: radial-gradient(circle at 50% 45%, #375366 0%, #20323f 100%);
+      background: radial-gradient(circle at 50% 45%, #2e4b60 0%, #192a38 100%);
       transition: opacity 0.28s ease;
     }
 
-    #loadingScreen.hidden {
-      opacity: 0;
-      pointer-events: none;
-    }
+    #loadingScreen.hidden { opacity: 0; pointer-events: none; }
 
-    .loaderRings {
-      position: relative;
-      width: 56px;
-      height: 56px;
-    }
-
+    .loaderRings { position: relative; width: 54px; height: 54px; }
     .loaderRings span {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      border: 4px solid transparent;
+      position: absolute; inset: 0; border-radius: 50%; border: 4px solid transparent;
     }
-
     .loaderRings span:nth-child(1) { border-color: #e8624b; }
     .loaderRings span:nth-child(2) { inset: 8px; border-color: #f2b938; }
-    .loaderRings span:nth-child(3) { inset: 16px; border-color: #66b463; }
-    .loaderRings span:nth-child(4) { inset: 24px; background: #f5ecd7; border: none; }
+    .loaderRings span:nth-child(3) { inset: 16px; border-color: #4fb065; }
+    .loaderRings span:nth-child(4) { inset: 24px; background: #f4e8c9; border: none; }
 
     #loadingScreen p {
       font-family: var(--font-display);
       font-size: 15px;
       color: var(--text-primary);
-      letter-spacing: 0.01em;
     }
 
     #contextWarning {
-      position: fixed;
-      top: 22px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 40;
-      padding: 8px 16px;
-      border-radius: 8px;
-      background: rgba(145, 42, 34, 0.94);
-      color: #fff6f2;
-      font-size: 13px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      position: fixed; top: 22px; left: 50%; transform: translateX(-50%);
+      z-index: 40; padding: 8px 16px; border-radius: 8px;
+      background: rgba(145, 42, 34, 0.94); color: #fff6f2; font-size: 13px;
     }
-
     #contextWarning.hidden { display: none; }
 
-    /* Unified Collapsible Bottom Control Dock (no backdrop-filter over WebGL!) */
+    /* Single Collapsible Bottom Dock (zero backdrop-filter over WebGL!) */
     #dockShell {
       position: fixed;
-      bottom: 18px;
+      bottom: 16px;
       left: 50%;
       transform: translateX(-50%);
-      width: min(1080px, 95vw);
+      width: min(1220px, 96vw);
       z-index: 20;
       display: flex;
       flex-direction: column;
       align-items: center;
       transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
     }
-
-    #dockShell.export-hidden {
-      display: none !important;
-    }
-
-    #dockShell.collapsed {
-      transform: translate(-50%, calc(100% - 12px));
-    }
+    #dockShell.collapsed { transform: translate(-50%, calc(100% - 10px)); }
 
     #dockToggle {
-      height: 30px;
+      height: 28px;
       padding: 0 14px;
-      border-radius: 10px 10px 0 0;
+      border-radius: 9px 9px 0 0;
       border: 1px solid var(--border-hairline);
       border-bottom: none;
       background: var(--surface-dock);
       color: var(--text-muted);
       font-family: var(--font-body);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
-      transition: color 140ms ease, background 140ms ease;
     }
-
-    #dockToggle:hover {
-      color: var(--text-primary);
-    }
+    #dockToggle:hover { color: var(--text-primary); }
 
     #dockPanel {
       width: 100%;
       border-radius: 14px;
       border: 1px solid var(--border-hairline);
       background: var(--surface-dock);
-      padding: 12px 16px 12px;
-      box-shadow: 0 14px 36px rgba(8, 15, 22, 0.45);
+      padding: 12px 16px;
+      box-shadow: 0 14px 36px rgba(6, 12, 18, 0.5);
       display: flex;
       flex-direction: column;
       gap: 10px;
     }
 
-    /* Row 1: Category Tabs + Active Group Controls */
     .dockTopRow {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      gap: 12px;
       flex-wrap: wrap;
     }
 
@@ -212,7 +181,7 @@
       gap: 4px;
       padding: 3px;
       border-radius: 9px;
-      background: rgba(12, 20, 27, 0.55);
+      background: rgba(10, 18, 25, 0.6);
       border: 1px solid rgba(244, 239, 224, 0.08);
     }
 
@@ -228,19 +197,10 @@
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
-      flex-shrink: 0;
       transition: background 140ms ease, color 140ms ease;
     }
-
-    .tabBtn:hover {
-      color: var(--text-primary);
-    }
-
-    .tabBtn.active {
-      background: var(--text-primary);
-      color: var(--accent-ink);
-      font-weight: 600;
-    }
+    .tabBtn:hover { color: var(--text-primary); }
+    .tabBtn.active { background: var(--text-primary); color: var(--accent-ink); font-weight: 600; }
 
     .controlStrip {
       display: flex;
@@ -250,103 +210,75 @@
       flex: 1;
       justify-content: flex-end;
     }
-
-    .controlStrip.hidden {
-      display: none;
-    }
-
-    .controlStrip[data-strip="face"] {
-      gap: 4px;
-      flex-wrap: nowrap;
-    }
-
-    .controlStrip[data-strip="face"] .chipBtn {
-      padding: 0 9px;
-      font-size: 11.5px;
-    }
+    .controlStrip.hidden { display: none; }
 
     .chipBtn {
-      height: 32px;
-      padding: 0 12px;
+      height: 29px;
+      padding: 0 9.5px;
       border-radius: 8px;
       border: 1px solid rgba(244, 239, 224, 0.14);
       background: var(--surface-ctrl);
       color: var(--text-primary);
       font-family: var(--font-body);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
-      flex-shrink: 0;
-      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+      transition: background 140ms ease, border-color 140ms ease;
     }
-
-    .chipBtn:hover {
-      background: var(--surface-ctrl-hover);
-      border-color: rgba(244, 239, 224, 0.3);
-    }
-
-    .chipBtn.active {
-      background: var(--accent-gold);
-      border-color: var(--accent-gold);
-      color: var(--accent-ink);
-      font-weight: 600;
-    }
-
-    a.chipBtn {
-      display: inline-flex;
-      align-items: center;
-      text-decoration: none;
-    }
-
-    a.chipBtn.hidden {
-      display: none;
-    }
-
-    .toggleBtn.active {
-      background: var(--accent-coral);
-      border-color: var(--accent-coral);
-      color: #fff8f2;
-      font-weight: 600;
-    }
+    .chipBtn:hover { background: var(--surface-ctrl-hover); border-color: rgba(244, 239, 224, 0.3); }
+    .chipBtn.active { background: var(--accent-gold); border-color: var(--accent-gold); color: var(--accent-ink); font-weight: 600; }
+    .toggleBtn.active { background: var(--accent-coral); border-color: var(--accent-coral); color: #fff8f2; font-weight: 600; }
 
     .sliderField {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      font-size: 12px;
+      gap: 5px;
+      font-size: 11px;
       color: var(--text-muted);
       white-space: nowrap;
-      margin-right: 4px;
     }
+    .sliderField input[type="range"] { width: 64px; accent-color: var(--accent-gold); cursor: pointer; }
+    .monoVal { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-primary); min-width: 28px; text-align: right; }
 
-    .sliderField input[type="range"] {
-      width: 124px;
-      accent-color: var(--accent-gold);
-      cursor: pointer;
+    .compileForm {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 280px;
     }
-
-    .monoVal {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
+    #promptInput {
+      flex: 1;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(244, 239, 224, 0.18);
+      background: rgba(10, 18, 25, 0.72);
       color: var(--text-primary);
-      min-width: 34px;
-      text-align: right;
+      font-family: var(--font-body);
+      font-size: 12.5px;
+    }
+    #promptInput::placeholder { color: #7f97a5; }
+    #compileStatus {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #b7d0dc;
+      white-space: nowrap;
     }
 
-    /* Row 2: Transport Scrubber + Camera Presets */
     .dockBottomRow {
       display: flex;
       align-items: center;
       gap: 12px;
-      padding-top: 10px;
+      padding-top: 9px;
       border-top: 1px solid rgba(244, 239, 224, 0.10);
     }
 
     #playBtn {
-      height: 32px;
-      min-width: 68px;
-      padding: 0 14px;
+      height: 30px;
+      min-width: 64px;
+      padding: 0 12px;
       border-radius: 8px;
       border: 1px solid rgba(244, 239, 224, 0.24);
       background: var(--text-primary);
@@ -355,29 +287,15 @@
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      white-space: nowrap;
-      flex-shrink: 0;
     }
-
-    #playBtn:hover {
-      background: #ffffff;
-    }
-
-    #scrubber {
-      flex: 1;
-      min-width: 100px;
-      accent-color: var(--accent-gold);
-      cursor: pointer;
-    }
-
+    #scrubber { flex: 1; min-width: 100px; accent-color: var(--accent-gold); cursor: pointer; }
     #frameLabel {
       font-family: var(--font-mono);
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
-      flex-shrink: 0;
-      min-width: 118px;
+      min-width: 122px;
       text-align: right;
     }
 
@@ -388,39 +306,25 @@
       padding-left: 10px;
       border-left: 1px solid rgba(244, 239, 224, 0.12);
     }
-
     .camBtn {
-      height: 30px;
-      padding: 0 10px;
+      height: 28px;
+      padding: 0 9px;
       border-radius: 7px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--text-muted);
       font-family: var(--font-body);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
-      flex-shrink: 0;
     }
+    .camBtn:hover { color: var(--text-primary); background: var(--surface-ctrl); }
+    .camBtn.active { color: var(--accent-ink); background: var(--accent-gold); font-weight: 600; }
 
-    .camBtn:hover {
-      color: var(--text-primary);
-      background: var(--surface-ctrl);
-    }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
 
-    .camBtn.active {
-      color: var(--accent-ink);
-      background: var(--accent-gold);
-      font-weight: 600;
-    }
-
-    button:focus-visible, input:focus-visible {
-      outline: 2px solid var(--accent-gold);
-      outline-offset: 2px;
-    }
-
-    @media (max-width: 720px) {
+    @media (max-width: 780px) {
       #brandHeader { top: 14px; left: 16px; }
       #brandHeader h1 { font-size: 17px; }
       #dockPanel { padding: 10px 12px; }
@@ -430,18 +334,18 @@
   </style>
 </head>
 <body>
-  <canvas id="studioCanvas" data-testid="studio-canvas" aria-label="Rainbow Paper Layers 3D stage"></canvas>
+  <canvas id="studioCanvas" data-testid="studio-canvas" aria-label="Rainbow Paper Layers shadowbox stage"></canvas>
 
   <header id="brandHeader">
     <h1>Rainbow Paper Layers</h1>
     <div id="metaLine">
-      <span id="metaActor">Human</span>
+      <span id="metaTitle">Rainbow Clearing</span>
       <span aria-hidden="true">·</span>
-      <span id="metaDots">13 dots</span>
+      <span id="metaShot">I. Quiet Awakening</span>
       <span aria-hidden="true">·</span>
-      <span>24 fps</span>
-      <span id="metaPhaseSep" aria-hidden="true" style="display:none;">·</span>
-      <span id="metaPhase"></span>
+      <span id="metaLens">35mm f/4.0</span>
+      <span aria-hidden="true">·</span>
+      <span id="metaDots">29 dots</span>
     </div>
   </header>
 
@@ -449,70 +353,83 @@
 
   <div id="loadingScreen" aria-live="polite">
     <div class="loaderRings" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-    <p>Preparing paper layers studio…</p>
+    <p>Preparing shadowbox cinema…</p>
   </div>
 
   <div id="dockShell">
     <button id="dockToggle" type="button" aria-expanded="true" aria-controls="dockPanel">▾ Hide Controls</button>
     <section id="dockPanel" aria-label="Studio controls">
       <div class="dockTopRow">
-        <div class="tabBar" role="tablist" aria-label="Control categories">
-          <button class="tabBtn active" type="button" role="tab" aria-selected="true" data-tab="actors">Actors</button>
-          <button class="tabBtn" type="button" role="tab" aria-selected="false" data-tab="actions">Actions</button>
-          <button class="tabBtn" type="button" role="tab" aria-selected="false" data-tab="face">Expression</button>
-          <button class="tabBtn" type="button" role="tab" aria-selected="false" data-tab="inspect">Inspect</button>
+        <div class="tabBar" role="tablist" aria-label="Studio sections">
+          <button class="tabBtn active" type="button" role="tab" aria-selected="true" data-tab="cast">Film / Cast</button>
+          <button class="tabBtn" type="button" role="tab" aria-selected="false" data-tab="acting">Acting &amp; Channels</button>
+          <button class="tabBtn" type="button" role="tab" aria-selected="false" data-tab="craft">Craft &amp; Lens</button>
+          <button class="tabBtn" type="button" role="tab" aria-selected="false" data-tab="compile">Compile &amp; Timeline</button>
         </div>
 
-        <div class="controlStrip" data-strip="actors">
-          <button class="chipBtn active" type="button" data-actor="human">Human</button>
-          <button class="chipBtn" type="button" data-actor="bird">Bird</button>
-          <button class="chipBtn" type="button" data-actor="dog">Dog</button>
-          <button class="chipBtn" type="button" data-actor="cobra">Cobra</button>
-          <button class="chipBtn" type="button" data-actor="tortoise">Tortoise</button>
+        <!-- Tab 1: Film / Cast -->
+        <div class="controlStrip" data-strip="cast">
+          <button id="filmBtn" class="chipBtn active" type="button">Slow-Cinema Film</button>
+          <button class="chipBtn" type="button" data-bp="human">Wanderer</button>
+          <button class="chipBtn" type="button" data-bp="bird">Sunbird</button>
+          <button class="chipBtn" type="button" data-bp="dog">Hound</button>
+          <button class="chipBtn" type="button" data-bp="cobra">Sentinel</button>
+          <button class="chipBtn" type="button" data-bp="tortoise">Shellkeeper</button>
+          <button id="audioToggle" class="chipBtn toggleBtn active" type="button" aria-pressed="true">Sound On</button>
         </div>
 
-        <div class="controlStrip hidden" data-strip="actions">
-          <button class="chipBtn active" type="button" data-action="idle">Idle</button>
-          <button class="chipBtn" type="button" data-action="walk">Walk</button>
-          <button class="chipBtn" type="button" data-action="run">Run</button>
-          <button class="chipBtn" type="button" data-action="jump">Jump</button>
-          <button id="journeyBtn" class="chipBtn" type="button">50s Journey Act</button>
-          <button id="audioToggle" class="chipBtn toggleBtn hidden" type="button" aria-pressed="true">Chimes On</button>
-          <a id="download4kBtn" class="chipBtn hidden" href="/out/rainbow_paper_act_4k_50s.mp4" download="rainbow_paper_act_4k_50s.mp4">Download 4K MP4</a>
+        <!-- Tab 2: Acting & Channels -->
+        <div class="controlStrip hidden" data-strip="acting">
+          <button class="chipBtn active" type="button" data-state="idle">Idle</button>
+          <button class="chipBtn" type="button" data-state="walk">Walk</button>
+          <button class="chipBtn" type="button" data-state="run">Run</button>
+          <button class="chipBtn" type="button" data-state="jump">Leap</button>
+          <button class="chipBtn active" type="button" data-mood="neutral">Calm</button>
+          <button class="chipBtn" type="button" data-mood="curious">Curious</button>
+          <button class="chipBtn" type="button" data-mood="joy">Joy</button>
+          <button class="chipBtn" type="button" data-mood="focus">Focus</button>
+          <button id="blinkBtn" class="chipBtn toggleBtn active" type="button" aria-pressed="true">Auto-Blink</button>
+          <button id="lipSyncBtn" class="chipBtn toggleBtn" type="button" aria-pressed="false">Voice RMS</button>
         </div>
 
-        <div class="controlStrip hidden" data-strip="face">
-          <button class="chipBtn active" type="button" data-expr="neutral">Neutral</button>
-          <button class="chipBtn" type="button" data-expr="blink">Blink</button>
-          <button class="chipBtn" type="button" data-expr="curious">Curious</button>
-          <button class="chipBtn" type="button" data-expr="laugh">Laugh</button>
-          <button class="chipBtn" type="button" data-expr="sprint">Sprint</button>
-          <button class="chipBtn" type="button" data-expr="viseme_o">O</button>
-          <button class="chipBtn" type="button" data-expr="viseme_ah">AH</button>
-          <button class="chipBtn" type="button" data-expr="shout">Shout</button>
-          <button id="blinkToggle" class="chipBtn toggleBtn active" type="button" aria-pressed="true">Auto-Blink</button>
-          <button id="lipSyncToggle" class="chipBtn toggleBtn" type="button" aria-pressed="false">Lip-Sync</button>
-        </div>
-
-        <div class="controlStrip hidden" data-strip="inspect">
+        <!-- Tab 3: Craft & Lens -->
+        <div class="controlStrip hidden" data-strip="craft">
+          <button class="chipBtn active" type="button" data-mat="auto">Cardstock</button>
+          <button class="chipBtn" type="button" data-mat="translucent_vellum">Vellum</button>
+          <button class="chipBtn" type="button" data-mat="metallic_foil">Foil</button>
+          <button class="chipBtn" type="button" data-mat="ink_wash_paper">Ink Wash</button>
+          <button class="chipBtn" type="button" data-mat="emissive_prism">Prism</button>
+          <button id="aspectBtn" class="chipBtn toggleBtn" type="button" aria-pressed="false">2.39:1</button>
           <label class="sliderField" for="explodeSlider">
-            <span>Exploded Z</span>
+            <span>Z-Depth</span>
             <input id="explodeSlider" type="range" min="0" max="100" step="1" value="0" aria-label="Exploded Z-layer separation" />
-            <span id="explodeVal" class="monoVal">35%</span>
+            <span id="explodeVal" class="monoVal">34%</span>
           </label>
-          <button id="pulseZToggle" class="chipBtn toggleBtn active" type="button" aria-pressed="true">Pulse Z 30–50%</button>
-          <button id="arcsToggle" class="chipBtn toggleBtn" type="button" aria-pressed="false">Motion Arcs</button>
+          <label class="sliderField" for="dofSlider">
+            <span>DoF</span>
+            <input id="dofSlider" type="range" min="0" max="100" step="1" value="28" aria-label="Optical depth of field softness" />
+          </label>
+        </div>
+
+        <!-- Tab 4: Compile & Timeline -->
+        <div class="controlStrip hidden" data-strip="compile">
+          <form id="compileForm" class="compileForm">
+            <input id="promptInput" type="text" placeholder="Describe a scene (e.g. glowing vellum spirit in misty amber clearing)…" aria-label="Scene prompt" />
+            <button id="compileBtn" class="chipBtn active" type="submit">Compile &amp; Play</button>
+          </form>
+          <span id="compileStatus">0 errors · 0 warnings</span>
         </div>
       </div>
 
       <div class="dockBottomRow">
         <button id="playBtn" type="button">Pause</button>
-        <input id="scrubber" type="range" min="0" max="239" step="1" value="0" aria-label="Timeline frame scrubber" />
-        <span id="frameLabel">0 / 240 · 0.00s</span>
-        <div class="camGroup" role="group" aria-label="Camera presets">
-          <button class="camBtn active" type="button" data-cam="front">Front</button>
-          <button class="camBtn" type="button" data-cam="threeQuarter">3/4 Side</button>
-          <button class="camBtn" type="button" data-cam="closeup">Closeup</button>
+        <input id="scrubber" type="range" min="0" max="1007" step="1" value="0" aria-label="Timeline frame scrubber" />
+        <span id="frameLabel">0 / 1008 · 0.00s</span>
+        <div id="shotPills" class="camGroup" role="group" aria-label="Camera and shot navigation">
+          <button class="camBtn active" type="button" data-cam="auto">Film Cam</button>
+          <button class="camBtn" type="button" data-cam="front">Front</button>
+          <button class="camBtn" type="button" data-cam="threeQuarter">3/4</button>
+          <button class="camBtn" type="button" data-cam="closeup">Close</button>
         </div>
       </div>
     </section>

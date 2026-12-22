@@ -1,0 +1,361 @@
+{
+  "schema_version": "3.1",
+  "project_id": "rainbow_clearing_slow_cinema",
+  "title": "Rainbow Clearing — Slow Cinema",
+  "rng_seed": 314,
+  "fps": 24,
+  "container_resolution": [2560, 1440],
+  "aspect": "2.39:1",
+  "framing_mode": "full_16_9",
+  "active_rect": [0, 184, 2560, 1072],
+  "color_space": "linear_srgb_to_aces_filmic",
+  "output": {
+    "codec": "h264",
+    "bit_depth": 8,
+    "draft_pipe": "jpeg_0.94",
+    "master_pipe": "png_lossless"
+  },
+  "end_behavior": {
+    "type": "fade_to_black",
+    "tail_hold_sec": 1.2
+  },
+  "stage": {
+    "up_axis": "Y",
+    "scale_origin_meters": 1.0,
+    "depth_planes": [
+      { "id": "p_sky", "z": -26.0, "source": "procedural_sky", "parallax_weight": 0.03, "opacity": 1.0, "art_blur_px": 0.0 },
+      { "id": "p_clouds", "z": -22.5, "source": "procedural_cloud", "parallax_weight": 0.05, "opacity": 0.85, "art_blur_px": 0.0 },
+      { "id": "p_hills", "z": -17.0, "source": "procedural_hills", "parallax_weight": 0.16, "opacity": 1.0, "art_blur_px": 0.0 },
+      { "id": "p_flora", "z": -10.0, "source": "procedural_flora", "parallax_weight": 0.38, "opacity": 1.0, "art_blur_px": 0.0 },
+      { "id": "p_corner", "z": 2.8, "source": "procedural_corner", "parallax_weight": 1.42, "opacity": 0.92, "art_blur_px": 0.0 }
+    ],
+    "ground_field": "flat_slate",
+    "planar_reflector_mask": "puddle_strip",
+    "atmosphere": {
+      "medium_density": 0.36,
+      "wind_vec": [0.28, 0.0, 0.0]
+    }
+  },
+  "audio_master": {
+    "sample_rate_hz": 48000,
+    "loudness_profile": "web_stereo_-14lufs",
+    "two_pass_loudnorm": true,
+    "ambience_tags": ["twilight_air", "paper_canopy", "soft_crickets"],
+    "score_energy_curve": {
+      "axis": "normalized_0_1",
+      "interp": "smooth",
+      "points": [
+        [0.0, 0.22],
+        [0.24, 0.34],
+        [0.43, 0.42],
+        [0.60, 0.86],
+        [0.78, 0.48],
+        [0.95, 0.26],
+        [1.0, 0.10]
+      ]
+    },
+    "streams": [
+      { "id": "voice_lead", "tag": "warm_chime_hum", "peak_rms": 0.65 }
+    ]
+  },
+  "shots": [
+    {
+      "id": "shot_01_awakening",
+      "title": "I. Quiet Awakening",
+      "engine": "threejs",
+      "duration_sec": 10.0,
+      "beat_energy": 0.24,
+      "editorial_flags": { "allow_long_take": true },
+      "setup_intent": "long_take_establishing",
+      "transition_in": { "type": "fade_from_black", "visual_frames": 24, "audio_j_cut_frames": 12 },
+      "transition_out": { "type": "cross_dissolve", "visual_frames": 12, "audio_l_cut_frames": 18 },
+      "camera": {
+        "archetype": "SLOW_PUSH_IN",
+        "lens_mm": 35,
+        "f_stop": 4.0,
+        "focus_distance_m": 7.6,
+        "from_pos": [0.0, 1.52, 8.2],
+        "to_pos": [-0.25, 1.44, 6.9],
+        "from_look": [0.0, 0.98, 0.0],
+        "to_look": [-0.15, 0.98, 0.0],
+        "ease": "hermite_slow",
+        "target_ref": "wanderer",
+        "handheld_seed": 7,
+        "handheld_amp": 0.018,
+        "quantize_fps": 24
+      },
+      "lighting_mood": "dawn_slate",
+      "lut": "twilight_matte_v1",
+      "entities": [
+        {
+          "id": "wanderer",
+          "blueprint_ref": "human",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [-1.85, 0.0, 0.15],
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 1.0,
+          "facing_dir": 1,
+          "solver_state": "idle",
+          "lane": "ground",
+          "state_keys": [
+            { "t": 0.0, "state": "idle", "look_target_ref": null },
+            { "t": 4.2, "state": "idle", "look_target_ref": "hound_01" }
+          ]
+        },
+        {
+          "id": "hound_01",
+          "blueprint_ref": "dog",
+          "spawn_t": 1.2,
+          "despawn_t": null,
+          "init_pos": [3.6, 0.0, 0.08],
+          "to_pos": [1.55, 0.0, 0.08],
+          "move_ease": "hermite_slow",
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 0.96,
+          "facing_dir": -1,
+          "solver_state": "walk",
+          "lane": "ground",
+          "state_keys": [
+            { "t": 1.2, "state": "walk", "look_target_ref": "wanderer" },
+            { "t": 6.4, "state": "idle", "look_target_ref": "wanderer" }
+          ]
+        }
+      ],
+      "fallback_policy": { "on_invariance_fail": "procedural_retry_or_abort" }
+    },
+    {
+      "id": "shot_02_gaze",
+      "title": "II. Unhurried Glance",
+      "engine": "threejs",
+      "duration_sec": 8.0,
+      "beat_energy": 0.32,
+      "editorial_flags": { "allow_long_take": true },
+      "setup_intent": "intimate_micro_acting",
+      "transition_in": { "type": "cross_dissolve", "visual_frames": 12, "audio_j_cut_frames": 14 },
+      "transition_out": { "type": "hard_cut", "visual_frames": 0, "audio_l_cut_frames": 12 },
+      "camera": {
+        "archetype": "CLOSE_INTIMATE",
+        "lens_mm": 85,
+        "f_stop": 2.0,
+        "focus_distance_m": 4.2,
+        "from_pos": [-1.25, 1.56, 4.4],
+        "to_pos": [-1.42, 1.62, 3.85],
+        "from_look": [-1.65, 1.52, 0.15],
+        "to_look": [-1.72, 1.58, 0.15],
+        "ease": "hermite_slow",
+        "target_ref": "wanderer",
+        "handheld_seed": 19,
+        "handheld_amp": 0.015,
+        "quantize_fps": 24
+      },
+      "lighting_mood": "twilight_studio",
+      "lut": "twilight_matte_v1",
+      "entities": [
+        {
+          "id": "wanderer",
+          "blueprint_ref": "human",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [-1.75, 0.0, 0.15],
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 1.0,
+          "facing_dir": 1,
+          "solver_state": "idle",
+          "lane": "ground",
+          "state_keys": [
+            { "t": 0.0, "state": "idle", "look_target_ref": "sunbird_01" }
+          ]
+        },
+        {
+          "id": "sunbird_01",
+          "blueprint_ref": "bird",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [0.95, 2.24, -0.35],
+          "to_pos": [0.25, 2.38, -0.25],
+          "move_ease": "hermite_slow",
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 0.88,
+          "facing_dir": -1,
+          "solver_state": "idle",
+          "lane": "sky"
+        }
+      ],
+      "fallback_policy": { "on_invariance_fail": "procedural_retry_or_abort" }
+    },
+    {
+      "id": "shot_03_leap",
+      "title": "III. The Leap",
+      "engine": "threejs",
+      "duration_sec": 10.0,
+      "beat_energy": 0.78,
+      "editorial_flags": { "allow_long_take": true },
+      "setup_intent": "ballistic_climax",
+      "transition_in": { "type": "hard_cut", "visual_frames": 0, "audio_j_cut_frames": 10 },
+      "transition_out": { "type": "cross_dissolve", "visual_frames": 14, "audio_l_cut_frames": 16 },
+      "camera": {
+        "archetype": "LEVEL_MED",
+        "lens_mm": 50,
+        "f_stop": 2.8,
+        "focus_distance_m": 7.4,
+        "from_pos": [-0.15, 1.56, 9.4],
+        "to_pos": [0.15, 1.72, 8.8],
+        "from_look": [0.0, 1.18, 0.0],
+        "to_look": [0.05, 1.32, 0.0],
+        "ease": "cubic_in_out",
+        "target_ref": "wanderer",
+        "handheld_seed": 41,
+        "handheld_amp": 0.024,
+        "quantize_fps": 24
+      },
+      "lighting_mood": "cobra_dusk",
+      "lut": "dusk_warm_v1",
+      "entities": [
+        {
+          "id": "wanderer",
+          "blueprint_ref": "human",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [-2.25, 0.0, 0.16],
+          "to_pos": [-1.35, 0.0, 0.16],
+          "move_ease": "cubic_in_out",
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 1.0,
+          "facing_dir": 1,
+          "solver_state": "walk",
+          "lane": "ground",
+          "state_keys": [
+            { "t": 0.0, "state": "walk", "look_target_ref": "sentinel_01" },
+            { "t": 2.4, "state": "jump", "look_target_ref": "sentinel_01" },
+            { "t": 7.6, "state": "idle", "look_target_ref": "sentinel_01" }
+          ]
+        },
+        {
+          "id": "sentinel_01",
+          "blueprint_ref": "cobra",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [2.25, 0.0, 0.12],
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 1.02,
+          "facing_dir": -1,
+          "solver_state": "run",
+          "lane": "ground",
+          "state_keys": [
+            { "t": 0.0, "state": "run", "look_target_ref": "wanderer" },
+            { "t": 6.8, "state": "idle", "look_target_ref": "wanderer" }
+          ]
+        },
+        {
+          "id": "sunbird_01",
+          "blueprint_ref": "bird",
+          "spawn_t": 0.5,
+          "despawn_t": null,
+          "init_pos": [-4.2, 2.38, -0.55],
+          "to_pos": [4.2, 2.26, -0.55],
+          "move_ease": "linear",
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 0.88,
+          "facing_dir": 1,
+          "solver_state": "walk",
+          "lane": "sky"
+        }
+      ],
+      "fallback_policy": { "on_invariance_fail": "procedural_retry_or_abort" }
+    },
+    {
+      "id": "shot_04_gathering",
+      "title": "IV. Twilight Stillness",
+      "engine": "threejs",
+      "duration_sec": 14.0,
+      "beat_energy": 0.28,
+      "editorial_flags": { "allow_long_take": true },
+      "setup_intent": "long_take_resolution",
+      "transition_in": { "type": "cross_dissolve", "visual_frames": 14, "audio_j_cut_frames": 18 },
+      "transition_out": { "type": "fade_to_black", "visual_frames": 36, "audio_l_cut_frames": 24 },
+      "camera": {
+        "archetype": "WIDE_ESTABLISHING",
+        "lens_mm": 35,
+        "f_stop": 4.0,
+        "focus_distance_m": 8.0,
+        "from_pos": [0.15, 1.54, 7.6],
+        "to_pos": [0.0, 1.82, 9.2],
+        "from_look": [0.0, 0.96, 0.0],
+        "to_look": [0.0, 1.05, 0.0],
+        "ease": "hermite_slow",
+        "target_ref": null,
+        "handheld_seed": 73,
+        "handheld_amp": 0.014,
+        "quantize_fps": 24
+      },
+      "lighting_mood": "deep_twilight",
+      "lut": "deep_indigo_v1",
+      "entities": [
+        {
+          "id": "wanderer",
+          "blueprint_ref": "human",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [-2.75, 0.0, 0.14],
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 1.0,
+          "facing_dir": 1,
+          "solver_state": "idle",
+          "lane": "ground",
+          "state_keys": [
+            { "t": 0.0, "state": "idle", "look_target_ref": "shellkeeper_01" }
+          ]
+        },
+        {
+          "id": "hound_01",
+          "blueprint_ref": "dog",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [-0.05, 0.0, 0.08],
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 0.94,
+          "facing_dir": 1,
+          "solver_state": "idle",
+          "lane": "ground",
+          "state_keys": [
+            { "t": 0.0, "state": "idle", "look_target_ref": "shellkeeper_01" }
+          ]
+        },
+        {
+          "id": "shellkeeper_01",
+          "blueprint_ref": "tortoise",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [2.70, 0.0, 0.12],
+          "to_pos": [2.45, 0.0, 0.12],
+          "move_ease": "hermite_slow",
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 1.05,
+          "facing_dir": 1,
+          "solver_state": "walk",
+          "lane": "ground",
+          "state_keys": [
+            { "t": 0.0, "state": "walk", "look_target_ref": "wanderer" },
+            { "t": 7.5, "state": "idle", "look_target_ref": "wanderer" }
+          ]
+        },
+        {
+          "id": "sunbird_01",
+          "blueprint_ref": "bird",
+          "spawn_t": 0.0,
+          "despawn_t": null,
+          "init_pos": [1.85, 2.32, -0.4],
+          "to_pos": [-0.25, 2.44, -0.4],
+          "move_ease": "hermite_slow",
+          "init_rot_deg": [0, 0, 0],
+          "init_scale": 0.86,
+          "facing_dir": -1,
+          "solver_state": "idle",
+          "lane": "sky"
+        }
+      ],
+      "fallback_policy": { "on_invariance_fail": "procedural_retry_or_abort" }
+    }
+  ]
+}
