@@ -210,6 +210,9 @@ export interface AudioEmitterSpec {
   surface_class?: string;
   pitch_hz?: number;
   volume?: number;
+  /** Optional repeating cue schedule, in shot-local seconds. */
+  period_sec?: number;
+  offset_sec?: number;
 }
 
 export interface EntityBlueprint {
@@ -217,6 +220,10 @@ export interface EntityBlueprint {
   blueprint_id: string;
   display_name?: string;
   subtitle?: string;
+  /** Optional terms and placement hints used by the offline prompt compiler. */
+  prompt_tags?: string[];
+  prompt_lane?: 'ground' | 'sky' | 'background';
+  prompt_default?: boolean;
   rng_seed: number;
   scale_meters: number;
   dot_count_invariant: number;

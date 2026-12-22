@@ -1,9 +1,5 @@
+/// <reference types="vite/client" />
 import * as THREE from 'three';
-import birdBpJson from './blueprints/bird.json';
-import cobraBpJson from './blueprints/cobra.json';
-import dogBpJson from './blueprints/dog.json';
-import humanBpJson from './blueprints/human.json';
-import tortoiseBpJson from './blueprints/tortoise.json';
 import flagshipSceneJson from './scenes/rainbow_clearing_slow_cinema.json';
 import { type DotNodeGraphResult, expandDotNodeGraph } from './DotNodeGraph';
 import { EntityNodeActor, type EvaluatedEntityPose } from './EntityNodeActor';
@@ -63,6 +59,12 @@ export interface StudioFrameMeta {
   isSoftwareGl: boolean;
 }
 
+export interface SceneAudioEnvelope {
+  project_id: string;
+  fps: number;
+  rms_24fps: number[];
+}
+
 interface ActorBundle {
   blueprint: EntityBlueprint;
   graph: DotNodeGraphResult;
@@ -95,6 +97,7 @@ export class V31StudioRuntime {
   private readonly canvas: HTMLCanvasElement;
   private readonly onStateChange: (st: StudioState, meta: StudioFrameMeta) => void;
   private readonly onContextLost: (lost: boolean) => void;
+  private readonly exportMode: boolean;
 
   private renderer!: THREE.WebGLRenderer;
   private scene!: THREE.Scene;
@@ -104,9 +107,10 @@ export class V31StudioRuntime {
   private isSoftwareGl = false;
 
   private blueprints: Record<string, EntityBlueprint> = {};
+  private defaultBlueprintId: string;
   private actorBundles = new Map<string, ActorBundle>(); // keyed by instanceKey (bpId or shotEntityId)
   private activeScene: SceneIR;
-  private rmsEnvelope24fps: number[] = [];
+  private audioEnvelopes = new Map<string, number[]>();
 
   private state: StudioState;
   private rafId = 0;
@@ -131,6 +135,7 @@ export class V31StudioRuntime {
   constructor(
     canvas: HTMLCanvasElement,
     cbs: {
+      exportMode?: boolean;
       onStateChange: (st: StudioState, meta: StudioFrameMeta) => void;
       onContextLost: (lost: boolean) => void;
     }
@@ -138,9 +143,13 @@ export class V31StudioRuntime {
     this.canvas = canvas;
     this.onStateChange = cbs.onStateChange;
     this.onContextLost = cbs.onContextLost;
+    this.exportMode = cbs.exportMode ?? false;
 
-    // Load all 5 declarative JSON blueprints (ZERO hardcoded species in engine code!)
-    const rawBps = [humanBpJson, birdBpJson, dogBpJson, cobraBpJson, tortoiseBpJson] as unknown as EntityBlueprint[];
+    // Blueprint files are discovered at build time and can be added without engine edits.
+    const rawBps = Object.values(import.meta.glob<EntityBlueprint>('./blueprints/*.json', {
+      eager: true, import: 'default',
+    }));
+    if (!rawBps.length) throw new Error('At least one entity blueprint is required.');
     for (const bp of rawBps) {
       const check = validateEntityBlueprint(bp);
       if (!check.valid) {
@@ -148,6 +157,7 @@ export class V31StudioRuntime {
       }
       this.blueprints[bp.blueprint_id] = bp;
     }
+    this.defaultBlueprintId = rawBps.find((bp) => bp.prompt_default)?.blueprint_id ?? rawBps[0].blueprint_id;
 
     this.activeScene = flagshipSceneJson as unknown as SceneIR;
     const scIssues = validateSceneIR(this.activeScene, this.blueprints).issues;
@@ -157,9 +167,9 @@ export class V31StudioRuntime {
 
     this.state = {
       mode: 'scene',
-      activeBlueprintId: 'human',
+      activeBlueprintId: this.defaultBlueprintId,
       activeStateName: 'idle',
-      playing: true,
+      playing: !this.exportMode,
       frame: 0,
       totalFrames,
       framingMode: 'full_16_9',
@@ -213,18 +223,24 @@ export class V31StudioRuntime {
     const grainTexs = await this._loadGrainPack();
     this.composer = new StageComposer(this.renderer, this.scene, w, h, grainTexs, this.isSoftwareGl);
 
-    // Non-blocking optional fetch of compiled 24fps RMS audio envelope
-    fetch('/generated/v31_audio_envelope.json')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d && Array.isArray(d.rms_24fps)) this.rmsEnvelope24fps = d.rms_24fps;
-      })
-      .catch(() => {});
+    // Resolve the optional envelope before declaring the export renderer ready.
+    try {
+      const response = await fetch('/generated/v31_audio_envelope.json');
+      const data = response.ok ? await response.json() : null;
+      if (data?.project_id === this.activeScene.project_id && Array.isArray(data.rms_24fps)) {
+        this.audioEnvelopes.set(data.project_id, data.rms_24fps);
+      }
+    } catch {
+      // The scene can still be inspected without a compiled audio envelope.
+    }
 
     window.addEventListener('resize', this._handleResize);
 
     // Apply initial frame immediately so first paint is complete
     this.renderAtFrame(0);
+
+    // Export callers own the clock through renderAtFrame; no animation loop runs.
+    if (this.exportMode) return;
 
     this.lastClockMs = performance.now();
     const tick = (now: number) => {
@@ -273,7 +289,7 @@ export class V31StudioRuntime {
       this.scene.remove(existing.actor.root);
       existing.actor.dispose();
     }
-    const bp = this.blueprints[bpId] ?? this.blueprints.human;
+    const bp = this.blueprints[bpId] ?? this.blueprints[this.defaultBlueprintId];
     const graph = expandDotNodeGraph(bp);
     const pipeline = new SolverPipeline(bp, graph);
     const actor = new EntityNodeActor(bp, graph, this.lib, 4);
@@ -281,6 +297,20 @@ export class V31StudioRuntime {
     const bundle: ActorBundle = { blueprint: bp, graph, pipeline, actor };
     this.actorBundles.set(key, bundle);
     return bundle;
+  }
+
+  private _replaceScene(scene: SceneIR): void {
+    for (const bundle of this.actorBundles.values()) {
+      this.scene.remove(bundle.actor.root);
+      bundle.actor.dispose();
+    }
+    this.actorBundles.clear();
+    this.scene.remove(this.stage.group);
+    this.stage.dispose();
+    const maxAniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy() || 1);
+    this.stage = new ShadowboxStage(scene.stage, maxAniso);
+    this.scene.add(this.stage.group);
+    this.activeScene = scene;
   }
 
   private _getShotAtFrame(frameIndex: number): { shot: SceneShotSpec; shotIndex: number; localT: number; globalT: number } {
@@ -334,7 +364,7 @@ export class V31StudioRuntime {
    * Stateless, deterministic 24fps frame renderer (bit-exact backward seeking!).
    */
   renderAtFrame(frameIndex: number): void {
-    const safeF = Math.max(0, Math.floor(frameIndex));
+    const safeF = Number.isFinite(frameIndex) ? Math.max(0, Math.floor(frameIndex)) : 0;
     this.state.frame = safeF % Math.max(1, this.state.totalFrames);
 
     // Hide all bundles first before activating current frame's set
@@ -342,11 +372,8 @@ export class V31StudioRuntime {
       b.actor.root.visible = false;
     });
 
-    const rmsFromAudio =
-      this.state.lipSyncEnabled
-        ? this.rmsEnvelope24fps[this.state.frame] ??
-          Math.abs(Math.sin((this.state.frame / 24) * 7.2)) * 0.68
-        : 0;
+    const rmsFromAudio = this.state.lipSyncEnabled
+      ? this.audioEnvelopes.get(this.activeScene.project_id)?.[this.state.frame] ?? 0 : 0;
 
     let fade = 1.0;
     let shotTitle = 'Solo Inspection';
@@ -433,7 +460,7 @@ export class V31StudioRuntime {
         const pose: EvaluatedEntityPose = bundle.pipeline.evaluate(localT, stName, {
           open_state: this.state.openOverride,
           aim_vec2: this.state.aimXOverride !== null ? [this.state.aimXOverride, 0] : null,
-          drive_rms: this.state.lipSyncEnabled ? rmsFromAudio : 0,
+          drive_rms: bundle.blueprint.drives_channel === 'drive_rms' ? rmsFromAudio : 0,
           mood: this.state.moodOverride === 'neutral' ? undefined : this.state.moodOverride,
           manualExplode: this.state.explodedTarget > 0.001 ? this.state.explodedTarget : null,
           pulseZEnabled: this.state.pulseZEnabled,
@@ -450,7 +477,7 @@ export class V31StudioRuntime {
       }
     } else {
       // Solo Blueprint Inspection Mode
-      const bp = this.blueprints[this.state.activeBlueprintId] ?? this.blueprints.human;
+      const bp = this.blueprints[this.state.activeBlueprintId] ?? this.blueprints[this.defaultBlueprintId];
       const bundle = this._ensureBundle('solo_actor', bp.blueprint_id);
       bundle.actor.root.visible = true;
       bundle.actor.root.position.set(0, 0, 0);
@@ -640,34 +667,73 @@ export class V31StudioRuntime {
 
   compileAndLoadPrompt(prompt: string): void {
     const pkg = compilePromptToSceneIR(prompt, this.blueprints);
+    if (pkg.issues.some((issue) => issue.severity === 'error')) {
+      this.state.lastIssues = pkg.issues;
+      this.onStateChange(this.getState(), this.getMeta());
+      return;
+    }
     for (const [id, bp] of Object.entries(pkg.customBlueprints)) {
       this.blueprints[id] = bp;
     }
-    this.activeScene = pkg.scene;
+    this._replaceScene(pkg.scene);
     this.state.mode = 'scene';
     this.state.framingMode = pkg.scene.framing_mode;
     this.state.materialOverride = null;
     this.state.cameraView = 'auto';
+    this.state.lipSyncEnabled = false;
     this.state.totalFrames = Math.round(
       pkg.scene.shots.reduce((s, x) => s + x.duration_sec, 0) * pkg.scene.fps
     );
     this.state.frame = 0;
-    this.state.playing = true;
+    this.state.playing = !this.exportMode;
     this.state.lastCompiledSummary = pkg.summary;
     this.state.lastIssues = pkg.issues;
     this.renderAtFrame(0);
   }
 
+  /** Load a validated SceneIR for an external frame renderer. */
+  loadScene(scene: SceneIR, envelope?: SceneAudioEnvelope): void {
+    if (scene.fps !== 24) throw new Error('The v3.1 renderer requires 24 fps.');
+    const result = validateSceneIR(scene, this.blueprints);
+    if (!result.valid) {
+      throw new Error(`Invalid SceneIR: ${result.issues.filter((i) => i.severity === 'error')
+        .map((i) => `${i.path}: ${i.message}`).join('; ')}`);
+    }
+    const frameCounts = scene.shots.map((shot) => shot.duration_sec * scene.fps);
+    if (frameCounts.some((n) => !Number.isFinite(n) || Math.abs(n - Math.round(n)) > 1e-6)) {
+      throw new Error('Shot durations must align to whole frames.');
+    }
+    const totalFrames = frameCounts.reduce((sum, n) => sum + Math.round(n), 0);
+    if (envelope && (envelope.project_id !== scene.project_id || envelope.fps !== scene.fps ||
+      !Array.isArray(envelope.rms_24fps) || envelope.rms_24fps.length < totalFrames ||
+      envelope.rms_24fps.some((v) => !Number.isFinite(v) || v < 0 || v > 1))) {
+      throw new Error('Audio envelope must match the scene and contain valid 24fps RMS values.');
+    }
+    if (envelope) this.audioEnvelopes.set(scene.project_id, envelope.rms_24fps);
+    this._replaceScene(scene);
+    this.state.mode = 'scene';
+    this.state.playing = false;
+    this.state.framingMode = scene.framing_mode;
+    this.state.cameraView = 'auto';
+    this.state.materialOverride = null;
+    this.state.totalFrames = totalFrames;
+    this.state.lipSyncEnabled = Boolean(envelope);
+    this.state.lastIssues = result.issues;
+    this.state.lastCompiledSummary = scene.title ?? scene.project_id;
+    this.renderAtFrame(0);
+  }
+
   resetToFlagshipFilm(): void {
-    this.activeScene = flagshipSceneJson as unknown as SceneIR;
+    this._replaceScene(flagshipSceneJson as unknown as SceneIR);
     this.state.mode = 'scene';
     this.state.cameraView = 'auto';
     this.state.materialOverride = null;
+    this.state.lipSyncEnabled = false;
     this.state.totalFrames = Math.round(
       this.activeScene.shots.reduce((s, x) => s + x.duration_sec, 0) * this.activeScene.fps
     );
     this.state.frame = 0;
-    this.state.playing = true;
+    this.state.playing = !this.exportMode;
     this.state.lastCompiledSummary = 'Flagship slow-cinema SceneIR · 4 shots · 42s';
     this.state.lastIssues = validateSceneIR(this.activeScene, this.blueprints).issues;
     this.renderAtFrame(0);

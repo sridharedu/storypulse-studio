@@ -1,6 +1,8 @@
 {
   "schema_version": "3.1",
   "blueprint_id": "cobra",
+  "prompt_tags": ["cobra", "snake", "serpent"],
+  "prompt_lane": "ground",
   "display_name": "Sentinel",
   "subtitle": "15-dot serpentine blueprint",
   "rng_seed": 59,

@@ -23,6 +23,7 @@ import {
   solveTwoSegment2D,
 } from './SolverPipeline';
 import { compilePromptToSceneIR } from './PromptCompiler';
+import { compileAudioTimeline } from './AudioTimeline';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -330,4 +331,42 @@ test('compilePromptToSceneIR compiles standard and abstract prompts with 0 error
   const g = expandDotNodeGraph(pkg2.customBlueprints.compiled_spirit);
   assert.equal(g.invariantMatches, true);
   assert.equal(g.nodes.length, 10);
+});
+
+test('Prompt compilation discovers blueprint tags and lanes without engine changes', () => {
+  const custom = structuredClone(blueprints.human);
+  custom.blueprint_id = 'custom_actor';
+  custom.prompt_tags = ['silver traveler'];
+  custom.prompt_default = false;
+  const result = compilePromptToSceneIR(
+    'Silver traveler, dog, cobra, tortoise and bird in a clearing',
+    { ...blueprints, custom_actor: custom }
+  );
+  assert.equal(result.issues.filter((i) => i.severity === 'error').length, 0);
+  const entities = result.scene.shots[0].entities;
+  assert.deepEqual(new Set(entities.map((e) => e.blueprint_ref)),
+    new Set(['custom_actor', 'dog', 'cobra', 'tortoise', 'bird']));
+  assert.equal(entities.find((e) => e.blueprint_ref === 'bird')?.lane, 'sky');
+  const ground = entities.filter((e) => e.lane === 'ground');
+  for (let i = 1; i < ground.length; i++) {
+    assert.ok(Math.abs(ground[i].init_pos[0] - ground[i - 1].init_pos[0]) >= 2.2);
+  }
+  const substring = compilePromptToSceneIR('A quiet landscape', blueprints);
+  assert.deepEqual(substring.scene.shots[0].entities.map((e) => e.blueprint_ref), ['human']);
+});
+
+test('Audio timeline follows entity lifecycles and state changes', () => {
+  const scene = structuredClone(flagshipScene);
+  scene.shots = [scene.shots[0]];
+  scene.shots[0].duration_sec = 4;
+  const entity = scene.shots[0].entities[0];
+  entity.spawn_t = 0;
+  entity.despawn_t = null;
+  entity.solver_state = 'walk';
+  entity.state_keys = [{ t: 1, state: 'idle' }];
+  scene.shots[0].entities = [entity];
+  const timeline = compileAudioTimeline(scene, blueprints);
+  assert.ok(timeline.events.some((e) => e.type === 'CONTACT_IMPACT' && e.t < 1));
+  assert.ok(!timeline.events.some((e) => e.type === 'CONTACT_IMPACT' && e.t >= 1));
+  assert.ok(timeline.events.every((e) => e.t >= 0 && e.t < 4));
 });

@@ -1,6 +1,8 @@
 {
   "schema_version": "3.1",
   "blueprint_id": "bird",
+  "prompt_tags": ["bird", "sunbird", "wing"],
+  "prompt_lane": "sky",
   "display_name": "Sunbird",
   "subtitle": "12-dot avian blueprint",
   "rng_seed": 83,
@@ -222,7 +224,7 @@
   },
   "audio_emitters": [
     { "on_event": "MOTION_WHOOSH", "source_nodes": ["wing_l_2", "wing_r_2"], "surface_class": "feather_paper", "pitch_hz": 680, "volume": 0.42 },
-    { "on_event": "SIGNAL_ENVELOPE", "source_nodes": ["head"], "surface_class": "bird_chirp", "pitch_hz": 1760, "volume": 0.36 }
+    { "on_event": "SIGNAL_ENVELOPE", "source_nodes": ["head"], "surface_class": "bird_chirp", "pitch_hz": 1760, "volume": 0.36, "period_sec": 3.4, "offset_sec": 0.7 }
   ],
   "lod": {
     "collapse_inner_rings_below_px": 36,

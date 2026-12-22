@@ -1,6 +1,9 @@
 {
   "schema_version": "3.1",
   "blueprint_id": "human",
+  "prompt_tags": ["human", "wanderer", "child", "friend"],
+  "prompt_lane": "ground",
+  "prompt_default": true,
   "display_name": "Wanderer",
   "subtitle": "13-dot bipedal blueprint",
   "rng_seed": 17,

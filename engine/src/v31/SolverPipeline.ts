@@ -632,7 +632,7 @@ export class SolverPipeline {
           }
           if (stateName === 'run') mood = overrides.mood ?? 'alert';
         }
-      } else if (solver.type === 'BallisticImpulseSolver') {
+        } else if (solver.type === 'BallisticImpulseSolver') {
         const period = Number(solver.params.period_sec ?? 1.75);
         const peakH = Number(solver.params.peak_height ?? 1.62);
         const u = (((t % period) + period) % period) / period;
@@ -760,40 +760,65 @@ export class SolverPipeline {
    */
   collectAudioEvents(durationSec: number, stateName: string, fps = 24): SolverAudioEvent[] {
     const events: SolverAudioEvent[] = [];
-    const totalFrames = Math.ceil(durationSec * fps);
     const activeSet = new Set((this.blueprint.states[stateName] ?? this.blueprint.states.idle)?.active_solvers ?? []);
+    const emit = (t: number, type: AudioEventType, node: string, intensity: number, pitch: number, surface: string) => {
+      const candidates = this.blueprint.audio_emitters.filter((e) => e.on_event === type);
+      const spec = candidates.find((e) => e.source_nodes?.includes(node)) ?? candidates[0];
+      events.push({
+        t: Math.round(t * 1000) / 1000, type, node_id: node,
+        surface_class: spec?.surface_class ?? surface,
+        pitch_hz: spec?.pitch_hz ?? pitch,
+        intensity: clamp(intensity * (spec?.volume ?? 1), 0, 1),
+      });
+    };
 
     for (const solver of this.blueprint.solvers) {
       if (!activeSet.has(solver.id)) continue;
       if (solver.type === 'ContactGaitSolver') {
         const omega = Number(solver.params.omega ?? 6.6);
+        if (!Number.isFinite(omega) || omega <= 0) continue;
         const stepInterval = Math.PI / omega;
         for (let t = stepInterval * 0.5; t < durationSec; t += stepInterval) {
-          events.push({
-            t: Math.round(t * 1000) / 1000,
-            type: 'CONTACT_IMPACT',
-            surface_class: this.blueprint.audio_emitters[0]?.surface_class ?? 'slate_cardstock',
-            intensity: stateName === 'run' ? 0.85 : 0.52,
-            pitch_hz: this.blueprint.audio_emitters[0]?.pitch_hz ?? 165,
-            node_id: solver.targets[0] ?? 'foot',
-          });
+          emit(t, 'CONTACT_IMPACT', solver.targets[0] ?? 'foot',
+            stateName === 'run' ? 0.85 : 0.52, 165, 'slate_cardstock');
+        }
+      } else if (solver.type === 'PhaseWaveSolver') {
+        const whoosh = this.blueprint.audio_emitters.find((e) => e.on_event === 'MOTION_WHOOSH');
+        const frequency = Number(stateName === 'run' ? solver.params.freq_run ?? 9 :
+          stateName === 'walk' ? solver.params.freq_walk ?? 6.2 : solver.params.freq_idle ?? 4);
+        if (!whoosh || !Number.isFinite(frequency) || frequency <= 0) continue;
+        const period = (2 * Math.PI) / frequency;
+        for (let t = period * 0.25; t < durationSec; t += period) {
+          emit(t, 'MOTION_WHOOSH', whoosh.source_nodes?.[0] ?? solver.targets[0] ?? 'root',
+            0.22, 440, 'paper_air');
         }
       } else if (solver.type === 'BallisticImpulseSolver') {
         const period = Number(solver.params.period_sec ?? 1.75);
+        if (!Number.isFinite(period) || period <= 0) continue;
         for (let base = 0; base < durationSec; base += period) {
           const launchT = base + period * (6 / 28);
           const landT = base + period * (23 / 28);
           if (launchT < durationSec) {
-            events.push({ t: launchT, type: 'MOTION_WHOOSH', surface_class: 'paper_air', intensity: 0.72, pitch_hz: 440, node_id: 'head' });
+            emit(launchT, 'MOTION_WHOOSH', solver.targets[0] ?? 'root', 0.72, 440, 'paper_air');
           }
           if (landT < durationSec) {
-            events.push({ t: landT, type: 'CONTACT_IMPACT', surface_class: 'slate_cardstock', intensity: 0.92, pitch_hz: 145, node_id: 'foot' });
+            emit(landT, 'CONTACT_IMPACT', solver.targets[0] ?? 'root', 0.92, 145, 'slate_cardstock');
           }
         }
       }
     }
-    void totalFrames;
-    return events;
+    for (const spec of this.blueprint.audio_emitters) {
+      if (!['SIGNAL_ENVELOPE', 'AMBIENCE_BED', 'SCORE_ARC'].includes(spec.on_event)) continue;
+      const period = spec.period_sec;
+      if (!period || !Number.isFinite(period) || period <= 0) continue;
+      for (let t = Math.max(0, spec.offset_sec ?? 0); t < durationSec; t += period) {
+        events.push({ t, type: spec.on_event, node_id: spec.source_nodes?.[0] ?? 'root',
+          surface_class: spec.surface_class ?? 'paper', pitch_hz: spec.pitch_hz ?? 440,
+          intensity: clamp(spec.volume ?? 0.5, 0, 1) });
+      }
+    }
+    void fps;
+    return events.sort((a, b) => a.t - b.t);
   }
 }
 

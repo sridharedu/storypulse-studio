@@ -76,6 +76,7 @@ async function boot(): Promise<void> {
   };
 
   const runtime = new V31StudioRuntime(canvas, {
+    exportMode,
     onContextLost: (lost) => contextWarning.classList.toggle('hidden', !lost),
     onStateChange: (st, meta) => {
       metaTitle.textContent = meta.title;

@@ -213,39 +213,44 @@ export function compilePromptToSceneIR(
     };
   }
 
-  // Pick grounded & aerial cast cleanly spaced >= 2.6u apart
-  const groundPool: string[] = [];
-  if (p.includes('human') || p.includes('wanderer') || p.includes('child') || p.includes('friend')) groundPool.push('human');
-  if (p.includes('dog') || p.includes('hound') || p.includes('wolf')) groundPool.push('dog');
-  if (p.includes('cobra') || p.includes('snake') || p.includes('serpent')) groundPool.push('cobra');
-  if (p.includes('tortoise') || p.includes('turtle') || p.includes('shell')) groundPool.push('tortoise');
-  if (groundPool.length === 0) {
-    groundPool.push('human');
-    if (!wantsAbstract) groundPool.push('dog');
-  }
-
   const allBps: Record<string, EntityBlueprint> = { ...installedBlueprints, ...customBlueprints };
   const shotEntities: SceneEntityInstanceSpec[] = [];
-  const lanePositions = groundPool.length === 1 ? [-0.2] : groundPool.length === 2 ? [-2.0, 1.9] : [-2.75, 0.0, 2.7];
-
-  groundPool.slice(0, 3).forEach((bpRef, idx) => {
-    const x = lanePositions[idx] ?? 0;
+  const words = ` ${p.replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const matches = Object.values(installedBlueprints).filter((bp) =>
+    (bp.prompt_tags ?? [bp.blueprint_id]).some((tag) => {
+      const term = tag.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      return term.length > 0 && (words.includes(` ${term} `) || words.includes(` ${term}s `));
+    })
+  );
+  if (!matches.length && !wantsAbstract) {
+    const fallback = Object.values(installedBlueprints).find((bp) => bp.prompt_default)
+      ?? Object.values(installedBlueprints)[0];
+    if (fallback) matches.push(fallback);
+  }
+  const lanes = ['ground', 'sky', 'background'] as const;
+  for (const lane of lanes) {
+    const cast = matches.filter((bp) => (bp.prompt_lane ?? 'ground') === lane);
+    cast.forEach((bp, idx) => {
+      const x = (idx - (cast.length - 1) / 2) * 3.2;
+      const preferredState = isJump && idx === 0 ? 'jump' : slowCinema ? 'idle' : 'walk';
+      const state = bp.states[preferredState] ? preferredState : Object.keys(bp.states)[0] ?? 'idle';
     shotEntities.push({
-      id: `${bpRef}_${idx}`,
-      blueprint_ref: bpRef,
+      id: `${bp.blueprint_id}_${idx}`,
+      blueprint_ref: bp.blueprint_id,
       spawn_t: 0,
       despawn_t: null,
-      init_pos: [x, 0, 0.14],
-      to_pos: slowCinema ? [x * 0.85, 0, 0.14] : [x * 0.65, 0, 0.14],
+      init_pos: [x, lane === 'sky' ? 2.95 : 0, lane === 'sky' ? -0.45 : 0.14],
+      to_pos: [x + (slowCinema ? 0.3 : 0.6), lane === 'sky' ? 3.05 : 0, lane === 'sky' ? -0.45 : 0.14],
       move_ease: 'hermite_slow',
       init_rot_deg: [0, 0, 0],
       init_scale: 1.0,
       facing_dir: x <= 0 ? 1 : -1,
-      solver_state: isJump && idx === 0 ? 'jump' : slowCinema ? 'idle' : 'walk',
+      solver_state: state,
       material_override: material,
-      lane: 'ground',
+      lane,
     });
-  });
+    });
+  }
 
   if (wantsAbstract) {
     shotEntities.push({
@@ -260,22 +265,6 @@ export function compilePromptToSceneIR(
       init_scale: 1.0,
       facing_dir: -1,
       solver_state: 'idle',
-      material_override: material,
-      lane: 'sky',
-    });
-  } else if (p.includes('bird') || p.includes('sky') || p.includes('fly') || p.includes('wing')) {
-    shotEntities.push({
-      id: 'bird_0',
-      blueprint_ref: 'bird',
-      spawn_t: 0,
-      despawn_t: null,
-      init_pos: [-2.6, 2.95, -0.45],
-      to_pos: [2.6, 3.05, -0.45],
-      move_ease: 'linear',
-      init_rot_deg: [0, 0, 0],
-      init_scale: 0.9,
-      facing_dir: 1,
-      solver_state: 'walk',
       material_override: material,
       lane: 'sky',
     });
@@ -336,8 +325,8 @@ export function compilePromptToSceneIR(
           lens_mm: isWide ? 35 : 50,
           f_stop: slowCinema ? 2.4 : 4.0,
           focus_distance_m: 7.4,
-          from_pos: [0.0, 1.50, 8.2],
-          to_pos: [0.0, 1.44, 6.8],
+          from_pos: [0.0, 1.50, 8.2 + Math.max(0, matches.length - 3) * 2.5],
+          to_pos: [0.0, 1.44, 6.8 + Math.max(0, matches.length - 3) * 2.5],
           from_look: [0.0, 1.0, 0.0],
           to_look: [0.0, 1.0, 0.0],
           ease: 'hermite_slow',
