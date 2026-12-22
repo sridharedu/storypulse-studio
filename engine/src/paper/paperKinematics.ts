@@ -462,3 +462,246 @@ export function evaluateStackFanYaw(explodedAmount: number): number {
   return lerpNum(0.27, 0.72, k);
 }
 
+/**
+ * Keeps upper-arm / forearm dots on a consistent arc radius from the shoulder pivot
+ * while guaranteeing horizontal clearance outward from the torso center X.
+ */
+export function constrainArmArc(
+  shoulderX: number,
+  shoulderY: number,
+  targetX: number,
+  targetY: number,
+  minRadius: number,
+  maxRadius: number,
+  torsoCenterX: number,
+  minClearanceX: number,
+  sideSign?: -1 | 1
+): { x: number; y: number } {
+  const dx0 = targetX - shoulderX;
+  const dy0 = targetY - shoulderY;
+  const dist = Math.hypot(dx0, dy0);
+  let x = targetX;
+  let y = targetY;
+
+  if (dist > 1e-4) {
+    const clampedDist = clampNum(dist, minRadius, maxRadius);
+    const scale = clampedDist / dist;
+    x = shoulderX + dx0 * scale;
+    y = shoulderY + dy0 * scale;
+  } else {
+    const fallbackSign = sideSign ?? (shoulderX >= torsoCenterX ? 1 : -1);
+    x = shoulderX + fallbackSign * minRadius * 0.7;
+    y = shoulderY - minRadius * 0.7;
+  }
+
+  const sign = sideSign ?? (x >= torsoCenterX ? 1 : -1);
+  const minX = torsoCenterX + sign * minClearanceX;
+  if ((sign > 0 && x < minX) || (sign < 0 && x > minX)) {
+    const dx = minX - shoulderX;
+    const targetR = Math.max(maxRadius, Math.abs(dx) + 0.001);
+    const dySign = y <= shoulderY ? -1 : 1;
+    const dyAbs = Math.sqrt(Math.max(0, targetR * targetR - dx * dx));
+    x = minX;
+    y = shoulderY + dySign * Math.min(Math.abs(y - shoulderY), dyAbs > 0.01 ? dyAbs : Math.abs(y - shoulderY));
+  }
+
+  return { x, y };
+}
+
+/**
+ * Staggered head-to-feet accordion wave-cascade for the creative 30%-50% Z-pulse.
+ * When manualOverride > 0.001, returns uniform CAD inspection spacing with zero ripple.
+ */
+export function evaluateCascadedExplodePulse(
+  basePulse: number,
+  t: number,
+  dotOrder: number,
+  totalDots: number,
+  enabled: boolean,
+  manualOverride: number | null = null
+): number {
+  if (manualOverride !== null && manualOverride > 0.001) {
+    return clampNum(manualOverride, 0, 1);
+  }
+  if (!enabled) return 0;
+  const normIdx = totalDots > 1 ? clampNum(dotOrder / (totalDots - 1), 0, 1) : 0;
+  const wave = Math.sin(t * 2.85 - normIdx * Math.PI * 1.45) * 0.055;
+  return clampNum(basePulse + wave, 0.30, 0.50);
+}
+
+/**
+ * Computes normalized 2D eye-line gaze vector [-0.85, 0.85] pointing from one actor's
+ * face position toward a target world XY point.
+ */
+export function computeEyeLineGaze(
+  fromX: number,
+  fromY: number,
+  targetX: number,
+  targetY: number,
+  strength = 1.0
+): { x: number; y: number } {
+  const dx = targetX - fromX;
+  const dy = targetY - fromY;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-4) return { x: 0, y: 0 };
+  const s = clampNum(strength, 0, 1);
+  return {
+    x: clampNum((dx / Math.max(0.65, dist)) * 0.82 * s, -0.85, 0.85),
+    y: clampNum((dy / Math.max(0.65, dist)) * 0.65 * s, -0.75, 0.75),
+  };
+}
+
+/**
+ * Damped 2-frame vertical impact recoil after landing from the 5-phase jump.
+ */
+export function evaluateLandingRecoil(jumpU: number | null): number {
+  if (jumpU === null || jumpU < 0.82 || jumpU > 0.99) return 0;
+  const u = (jumpU - 0.82) / 0.17;
+  return -0.095 * Math.sin(u * Math.PI * 2.0) * Math.exp(-u * 3.8);
+}
+
+export interface JourneyMoodSample {
+  skyTopHex: string;
+  skyMidHex: string;
+  skyHorizonHex: string;
+  fogHex: string;
+  keyLightHex: string;
+  keyIntensity: number;
+  hemiSkyHex: string;
+  hemiGroundHex: string;
+  rimHex: string;
+  l1TintHex: string;
+  l2TintHex: string;
+  l3TintHex: string;
+  sunHaloOpacity: number;
+  fireflyGlow: number;
+  duskFactor: number;
+}
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const toH = (v: number) => Math.round(clampNum(v, 0, 255)).toString(16).padStart(2, '0');
+  return `#${toH(r)}${toH(g)}${toH(b)}`;
+}
+
+export function lerpHexColor(a: string, b: string, t: number): string {
+  const u = clampNum(t, 0, 1);
+  const [ar, ag, ab] = parseHexRgb(a);
+  const [br, bg, bb] = parseHexRgb(b);
+  return rgbToHex(lerpNum(ar, br, u), lerpNum(ag, bg, u), lerpNum(ab, bb, u));
+}
+
+const MOOD_SUNRISE: JourneyMoodSample = {
+  skyTopHex: '#8465B8',
+  skyMidHex: '#F39DB0',
+  skyHorizonHex: '#FFE099',
+  fogHex: '#F5C9B2',
+  keyLightHex: '#FFF0D4',
+  keyIntensity: 1.50,
+  hemiSkyHex: '#FFF2EA',
+  hemiGroundHex: '#4F9A7A',
+  rimHex: '#FFC2D4',
+  l1TintHex: '#FFEAD8',
+  l2TintHex: '#FFF2E6',
+  l3TintHex: '#FFF3DF',
+  sunHaloOpacity: 0.92,
+  fireflyGlow: 0.08,
+  duskFactor: 0.0,
+};
+
+const MOOD_MEADOW: JourneyMoodSample = {
+  skyTopHex: '#5C6EC2',
+  skyMidHex: '#5CBBE2',
+  skyHorizonHex: '#BEECC8',
+  fogHex: '#9FD9CC',
+  keyLightHex: '#FFF9E8',
+  keyIntensity: 1.58,
+  hemiSkyHex: '#F4FAFF',
+  hemiGroundHex: '#459676',
+  rimHex: '#9FEAF2',
+  l1TintHex: '#F0FBFF',
+  l2TintHex: '#F6FFF8',
+  l3TintHex: '#FFF9EE',
+  sunHaloOpacity: 0.85,
+  fireflyGlow: 0.04,
+  duskFactor: 0.0,
+};
+
+const MOOD_COBRA_DUSK: JourneyMoodSample = {
+  skyTopHex: '#4E3B82',
+  skyMidHex: '#C76598',
+  skyHorizonHex: '#F9A96A',
+  fogHex: '#CE8294',
+  keyLightHex: '#FFD59E',
+  keyIntensity: 1.42,
+  hemiSkyHex: '#FFD6DF',
+  hemiGroundHex: '#465F6B',
+  rimHex: '#FF9888',
+  l1TintHex: '#EAC0D0',
+  l2TintHex: '#F0D0D6',
+  l3TintHex: '#F4D8C4',
+  sunHaloOpacity: 0.96,
+  fireflyGlow: 0.48,
+  duskFactor: 0.55,
+};
+
+const MOOD_TWILIGHT: JourneyMoodSample = {
+  skyTopHex: '#352B68',
+  skyMidHex: '#6F58A8',
+  skyHorizonHex: '#C892B8',
+  fogHex: '#6C5E96',
+  keyLightHex: '#FFE4C2',
+  keyIntensity: 1.28,
+  hemiSkyHex: '#D8CCFF',
+  hemiGroundHex: '#2F5B62',
+  rimHex: '#9AE6F5',
+  l1TintHex: '#C6B4E4',
+  l2TintHex: '#D6C8E8',
+  l3TintHex: '#DFD2E2',
+  sunHaloOpacity: 0.65,
+  fireflyGlow: 1.0,
+  duskFactor: 0.88,
+};
+
+function blendMoods(a: JourneyMoodSample, b: JourneyMoodSample, u: number): JourneyMoodSample {
+  return {
+    skyTopHex: lerpHexColor(a.skyTopHex, b.skyTopHex, u),
+    skyMidHex: lerpHexColor(a.skyMidHex, b.skyMidHex, u),
+    skyHorizonHex: lerpHexColor(a.skyHorizonHex, b.skyHorizonHex, u),
+    fogHex: lerpHexColor(a.fogHex, b.fogHex, u),
+    keyLightHex: lerpHexColor(a.keyLightHex, b.keyLightHex, u),
+    keyIntensity: lerpNum(a.keyIntensity, b.keyIntensity, u),
+    hemiSkyHex: lerpHexColor(a.hemiSkyHex, b.hemiSkyHex, u),
+    hemiGroundHex: lerpHexColor(a.hemiGroundHex, b.hemiGroundHex, u),
+    rimHex: lerpHexColor(a.rimHex, b.rimHex, u),
+    l1TintHex: lerpHexColor(a.l1TintHex, b.l1TintHex, u),
+    l2TintHex: lerpHexColor(a.l2TintHex, b.l2TintHex, u),
+    l3TintHex: lerpHexColor(a.l3TintHex, b.l3TintHex, u),
+    sunHaloOpacity: lerpNum(a.sunHaloOpacity, b.sunHaloOpacity, u),
+    fireflyGlow: lerpNum(a.fireflyGlow, b.fireflyGlow, u),
+    duskFactor: lerpNum(a.duskFactor, b.duskFactor, u),
+  };
+}
+
+/**
+ * Smoothly evolves time-of-day rainbow color grading across the 50-second Journey Act:
+ * Sunrise (0-9s) -> Bright Meadow (9-28s) -> Amber-Magenta Cobra Dusk (28-39s) -> Twilight Finale (39-50s).
+ */
+export function sampleJourneyMood(tRaw: number): JourneyMoodSample {
+  const t = clampNum(tRaw, 0, 50);
+  if (t < 11.0) {
+    return blendMoods(MOOD_SUNRISE, MOOD_MEADOW, smoothstepNum(3.5, 11.0, t));
+  }
+  if (t < 27.5) {
+    return MOOD_MEADOW;
+  }
+  if (t < 36.5) {
+    return blendMoods(MOOD_MEADOW, MOOD_COBRA_DUSK, smoothstepNum(27.5, 32.8, t));
+  }
+  return blendMoods(MOOD_COBRA_DUSK, MOOD_TWILIGHT, smoothstepNum(36.5, 45.5, t));
+}

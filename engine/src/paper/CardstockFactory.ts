@@ -390,6 +390,25 @@ export class CardstockFactory {
     }
   }
 
+  /**
+   * Applies a whisper-subtle warm sunlit rim glow to cardstock rings on emotional peaks
+   * (laughing, jump apex, Cobra hiss) without washing out matte paper texture.
+   */
+  applyRimSheen(stack: CardstockStack, intensity: number, tintHex = '#FFE3A8'): void {
+    const clamped = Math.max(0, Math.min(0.28, intensity));
+    const { materials } = stack.userData;
+    const tint = new THREE.Color(tintHex);
+    for (let i = 0; i < materials.length; i++) {
+      if (clamped < 0.002) {
+        materials[i].emissive.setHex(0x000000);
+        materials[i].emissiveIntensity = 0;
+      } else {
+        materials[i].emissive.copy(tint);
+        materials[i].emissiveIntensity = clamped;
+      }
+    }
+  }
+
   dispose(): void {
     this.geoCache.forEach((g) => g.dispose());
     this.geoCache.clear();

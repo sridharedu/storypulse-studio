@@ -7,8 +7,10 @@ import {
   type ExpressionId,
   PAPER_COLORS,
   computeDepthAttenuation,
-  computeOutwardArmOffset,
+  computeEyeLineGaze,
+  constrainArmArc,
   evaluateBreathExpansion,
+  evaluateCascadedExplodePulse,
   evaluateDeterministicBlink,
   evaluateFivePhaseJump,
   evaluateHeadLagTime,
@@ -141,17 +143,22 @@ export class PaperHumanRig {
     this.headStack = headBuilt.stack;
     this.headFaceMesh = headBuilt.faceMesh;
 
-    // Subtle die-cut hair tuft silhouette tab peeking above head ring (echoing storybook PDF)
+    // Layered die-cut cardstock hair curls crowning the rainbow head ring
     this.hairTuftGroup = new THREE.Group();
-    const tuftMat = factory.createPaperMaterial('#E07A55', 0.90);
-    const tuftGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.016, 20);
+    const tuftCoral = factory.createPaperMaterial('#DF6F52', 0.90);
+    const tuftGold = factory.createPaperMaterial('#F0BA4C', 0.90);
+    const tuftGeo = new THREE.CylinderGeometry(0.056, 0.056, 0.014, 22);
     tuftGeo.rotateX(Math.PI * 0.5);
-    const tuftL = new THREE.Mesh(tuftGeo, tuftMat);
-    tuftL.position.set(-0.085, this.headR * 0.92, -0.01);
-    const tuftR = new THREE.Mesh(tuftGeo, tuftMat);
-    tuftR.scale.set(0.82, 0.82, 1);
-    tuftR.position.set(0.065, this.headR * 0.97, -0.01);
-    this.hairTuftGroup.add(tuftL, tuftR);
+    const tuftL = new THREE.Mesh(tuftGeo, tuftCoral);
+    tuftL.scale.set(1.06, 0.88, 1);
+    tuftL.position.set(-0.088, this.headR * 0.93, -0.012);
+    const tuftC = new THREE.Mesh(tuftGeo, tuftGold);
+    tuftC.scale.set(0.95, 1.05, 1);
+    tuftC.position.set(-0.008, this.headR * 1.02, -0.004);
+    const tuftR = new THREE.Mesh(tuftGeo, tuftCoral);
+    tuftR.scale.set(0.84, 0.80, 1);
+    tuftR.position.set(0.072, this.headR * 0.95, -0.014);
+    this.hairTuftGroup.add(tuftL, tuftC, tuftR);
     this.headStack.add(this.hairTuftGroup);
 
     const defs: Array<{
@@ -325,6 +332,9 @@ export class PaperHumanRig {
       showMotionArcs: boolean;
       envelopeVoiceRms?: number;
       jumpUOverride?: number | null;
+      lookTarget?: { x: number; y: number } | null;
+      pulseZEnabled?: boolean;
+      manualExplode?: number | null;
     }
   ): { jumpPhaseLabel: string | null } {
     const clipName =
@@ -449,6 +459,8 @@ export class PaperHumanRig {
     _camRight.crossVectors(_upVec, _toCam).normalize();
     const breath = action === 'idle' ? evaluateBreathExpansion(t) : 0.0;
     const baseRootPos = this.root.position;
+    const pulseEnabled = opts.pulseZEnabled ?? true;
+    const manualOverride = opts.manualExplode ?? null;
 
     // Sample hips depth and X center in local space for true outward clearance polarity
     let centerCamDepth = 0;
@@ -460,8 +472,35 @@ export class PaperHumanRig {
       torsoCenterX = _tmpVecA.x;
     }
 
+    // Track shoulder world/local pivots first so arm dots obey exact arc radii from shoulders
+    const shoulderAnchors = new Map<'L' | 'R', { x: number; y: number }>();
+    const elbowAnchors = new Map<'L' | 'R', { x: number; y: number }>();
+
+    // Determine active expression early so rim sheen & micro-squash respond cleanly
+    const activeExpr: ExpressionId =
+      action === 'jump' && opts.expression === 'neutral' && jumpAutoExpr
+        ? jumpAutoExpr
+        : action === 'run' && opts.expression === 'neutral'
+        ? 'sprint'
+        : opts.expression;
+    const sheenAmt =
+      activeExpr === 'laugh'
+        ? 0.14
+        : activeExpr === 'shout'
+        ? 0.10
+        : action === 'jump' && opts.jumpUOverride !== null && opts.jumpUOverride !== undefined && opts.jumpUOverride > 0.34 && opts.jumpUOverride < 0.66
+        ? 0.15
+        : 0;
+    const sheenTint = activeExpr === 'shout' ? '#FFBDA0' : '#FFE4A6';
+
+    // Subtle idle contrapposto sway (gentle weight shift right-to-left)
+    const weightShift = action === 'idle' ? 0.022 + Math.sin(t * 1.15) * 0.012 : 0;
+    const headLocalPos = { x: torsoCenterX, y: 1.66 };
+
+    // Order bindings logically: head -> shoulders -> elbows -> hands -> hips -> knees -> feet
     let footShadowIdx = 0;
-    for (const b of this.bindings) {
+    for (let idx = 0; idx < this.bindings.length; idx++) {
+      const b = this.bindings[idx];
       const bone = this.boneMap.get(b.boneName);
       if (!bone) continue;
       bone.getWorldPosition(_tmpVecA);
@@ -474,7 +513,6 @@ export class PaperHumanRig {
         }
       }
 
-      // Convert world position to local rig space so root transform stays neutral
       this.root.worldToLocal(_tmpVecA);
 
       // Apply 2-frame lagged vertical bob to Dot 1 head during walk/run
@@ -482,12 +520,6 @@ export class PaperHumanRig {
         this.lagHeadBone.getWorldPosition(_tmpVecB);
         this.root.worldToLocal(_tmpVecB);
         _tmpVecA.y = _tmpVecA.y * 0.45 + _tmpVecB.y * 0.55;
-      }
-
-      // Breathing shoulder expansion (2-3% on 3s sine cycle)
-      if (b.isShoulder && action === 'idle') {
-        _tmpVecA.x += Math.sign(_tmpVecA.x || b.side) * breath * 0.8;
-        _tmpVecA.y += breath * 0.9;
       }
 
       // Forward sprint lean applied in Z-facing-right space
@@ -501,96 +533,164 @@ export class PaperHumanRig {
       if (action === 'jump') {
         const hipY = 0.85;
         _tmpVecA.y = hipY + (_tmpVecA.y - hipY) * jumpStretchY;
-        const outSign = _tmpVecA.x >= torsoCenterX ? 1 : -1;
+        const outSign = b.boneName.includes('Left') ? 1 : -1;
         if (b.isHand) {
           _tmpVecA.y += jumpArmLift * 0.56;
-          _tmpVecA.x += outSign * jumpArmLift * 0.22;
+          _tmpVecA.x += outSign * jumpArmLift * 0.24;
         }
         if (b.isFoot || b.name.includes('Knee')) {
           _tmpVecA.y += jumpKneeTuck * (b.isFoot ? 0.24 : 0.14);
         }
       }
 
-      // Crisp idle slight head bob & natural stance poise
-      if (b.isHead && action === 'idle') {
-        _tmpVecA.y += Math.sin((t * Math.PI * 2) / 3.0) * 0.012;
-      }
-
       _tmpVecA.y += groundLift + yJumpOffset + (b.offsetY ?? 0);
 
-      // Guaranteed outward anatomical separation across ALL 13 dots so hands/elbows
-      // NEVER fold inside the torso or overlap the hips!
+      const isLeftBone = b.boneName.includes('Left');
+      const sideKey: 'L' | 'R' = isLeftBone ? 'L' : 'R';
+      const sideSign: -1 | 1 = isLeftBone ? 1 : -1; // Mixamo facing +Z: Left = +X, Right = -X
+
       if (action === 'idle') {
-        const sway = Math.sin(t * 2.1 + (b.boneName.includes('Left') ? 0 : Math.PI * 0.18)) * 0.018;
-        const isLeftBone = b.boneName.includes('Left');
-        const sideSign = isLeftBone ? 1 : -1; // Mixamo facing +Z: Left = +X, Right = -X
-        if (b.isShoulder) {
-          _tmpVecA.x = torsoCenterX + sideSign * (0.295 + breath * 0.8);
-          _tmpVecA.y = Math.max(_tmpVecA.y, 1.43);
+        // Open, graceful contrapposto A-stance with smooth un-clamped shoulder breathing
+        // and arc-preserved arm hangs leaving wide negative space clear of the hips!
+        const armSwing = Math.sin(t * 1.9 + (isLeftBone ? 0 : 0.45)) * 0.022;
+        const shoulderYBase = 1.44 + breath * 1.05 + (isLeftBone ? 0.014 : -0.012);
+        const shoulderXBase = torsoCenterX + weightShift + sideSign * (0.295 + breath * 0.65);
+
+        if (b.isHead) {
+          _tmpVecA.x = torsoCenterX + weightShift * 0.55;
+          _tmpVecA.y = 1.78 + breath * 0.9 + Math.sin((t * Math.PI * 2) / 3.0) * 0.012;
+          headLocalPos.x = _tmpVecA.x;
+          headLocalPos.y = _tmpVecA.y;
+        } else if (b.isShoulder) {
+          _tmpVecA.x = shoulderXBase;
+          _tmpVecA.y = shoulderYBase;
+          shoulderAnchors.set(sideKey, { x: _tmpVecA.x, y: _tmpVecA.y });
         } else if (b.name.includes('Elbow')) {
-          _tmpVecA.x = torsoCenterX + sideSign * (0.445 + sway * 0.5);
-          _tmpVecA.y = 1.15 + breath * 0.5;
+          const sh = shoulderAnchors.get(sideKey) ?? { x: shoulderXBase, y: shoulderYBase };
+          const targetAngle = sideSign * (isLeftBone ? 0.46 : 0.40) + armSwing * 0.65;
+          const upperLen = 0.31;
+          _tmpVecA.x = sh.x + Math.sin(targetAngle) * upperLen;
+          _tmpVecA.y = sh.y - Math.cos(targetAngle) * upperLen;
+          elbowAnchors.set(sideKey, { x: _tmpVecA.x, y: _tmpVecA.y });
         } else if (b.isHand) {
-          _tmpVecA.x = torsoCenterX + sideSign * (0.575 + sway);
-          _tmpVecA.y = 0.88 + Math.cos(t * 2.1) * 0.02;
+          const el = elbowAnchors.get(sideKey) ?? {
+            x: shoulderXBase + sideSign * 0.14,
+            y: shoulderYBase - 0.28,
+          };
+          const forearmAngle = sideSign * (isLeftBone ? 0.36 : 0.30) + armSwing;
+          const foreLen = 0.295;
+          _tmpVecA.x = el.x + Math.sin(forearmAngle) * foreLen;
+          _tmpVecA.y = el.y - Math.cos(forearmAngle) * foreLen;
         } else if (b.name.includes('Hip')) {
-          _tmpVecA.x = torsoCenterX + sideSign * 0.145;
+          _tmpVecA.x = torsoCenterX + weightShift * 0.9 + sideSign * 0.145;
+          _tmpVecA.y = 0.94 + (isLeftBone ? -0.018 : 0.014);
         } else if (b.name.includes('Knee')) {
-          _tmpVecA.x = torsoCenterX + sideSign * 0.165;
+          _tmpVecA.x = torsoCenterX + weightShift * 0.4 + sideSign * (isLeftBone ? 0.19 : 0.165);
+          _tmpVecA.y = 0.52 + (isLeftBone ? 0.012 : 0.0);
         } else if (b.isFoot) {
-          _tmpVecA.x = torsoCenterX + sideSign * 0.19;
+          _tmpVecA.x = torsoCenterX + sideSign * (isLeftBone ? 0.23 : 0.195);
+          _tmpVecA.y = 0.068;
         }
       } else {
-        // Walk / Run / Jump: use real bone X relative to torsoCenterX so hands always clear hips
-        if (b.isShoulder) {
-          _tmpVecA.x = computeOutwardArmOffset(_tmpVecA.x, torsoCenterX, 0.23, 0.03);
+        // Walk / Run / Jump: arc-constrained shoulder->elbow->hand spacing keeping hands unmistakably clear
+        if (b.isHead) {
+          headLocalPos.x = _tmpVecA.x;
+          headLocalPos.y = _tmpVecA.y;
+        } else if (b.isShoulder) {
+          const delta = Math.max(Math.abs(_tmpVecA.x - torsoCenterX), 0.245);
+          _tmpVecA.x = torsoCenterX + sideSign * delta;
+          shoulderAnchors.set(sideKey, { x: _tmpVecA.x, y: _tmpVecA.y });
         } else if (b.name.includes('Elbow')) {
-          _tmpVecA.x = computeOutwardArmOffset(_tmpVecA.x, torsoCenterX, 0.30, 0.06);
+          const sh = shoulderAnchors.get(sideKey) ?? { x: torsoCenterX + sideSign * 0.25, y: 1.40 };
+          const constrained = constrainArmArc(
+            sh.x,
+            sh.y,
+            _tmpVecA.x + sideSign * 0.06,
+            _tmpVecA.y,
+            0.24,
+            0.34,
+            torsoCenterX,
+            0.32,
+            sideSign
+          );
+          _tmpVecA.x = constrained.x;
+          _tmpVecA.y = constrained.y;
+          elbowAnchors.set(sideKey, { x: _tmpVecA.x, y: _tmpVecA.y });
         } else if (b.isHand) {
-          _tmpVecA.x = computeOutwardArmOffset(_tmpVecA.x, torsoCenterX, 0.36, 0.10);
+          const el = elbowAnchors.get(sideKey) ?? { x: torsoCenterX + sideSign * 0.34, y: 1.12 };
+          const constrained = constrainArmArc(
+            el.x,
+            el.y,
+            _tmpVecA.x + sideSign * 0.10,
+            _tmpVecA.y,
+            0.23,
+            0.34,
+            torsoCenterX,
+            0.39,
+            sideSign
+          );
+          _tmpVecA.x = constrained.x;
+          _tmpVecA.y = constrained.y;
         }
       }
 
       b.stack.position.copy(_tmpVecA);
 
+      // Cascaded accordion Z-wave ripple during 30%-50% creative pulse (uniform CAD on manual slider)
+      const dotExplode = evaluateCascadedExplodePulse(
+        opts.explodedAmount,
+        t,
+        idx,
+        this.bindings.length,
+        pulseEnabled,
+        manualOverride
+      );
+
       // Camera-facing billboard with smooth oblique fan (gentle shimmer at 30-50%, full fan at 100%)
       _dummyMat.lookAt(_camPos, _tmpVecA.clone().add(baseRootPos), _upVec);
       _targetQuat.setFromRotationMatrix(_dummyMat);
       b.stack.quaternion.copy(_targetQuat);
-      const fanYaw = evaluateStackFanYaw(opts.explodedAmount);
+      const fanYaw = evaluateStackFanYaw(dotExplode);
       if (fanYaw > 0.002) {
         b.stack.rotateY(-fanYaw);
       }
 
       if (b.isHead) {
-        const subtleTilt = Math.sin(t * 1.1) * (action === 'idle' ? 0.05 : 0.03);
+        const lookTurn = opts.lookTarget
+          ? Math.max(-0.14, Math.min(0.14, (opts.lookTarget.x - (baseRootPos.x + _tmpVecA.x)) * 0.045))
+          : 0;
+        const subtleTilt = Math.sin(t * 1.1) * (action === 'idle' ? 0.045 : 0.025) - lookTurn;
         _headQuat.setFromAxisAngle(new THREE.Vector3(0, 0, 1), subtleTilt);
         b.stack.quaternion.multiply(_headQuat);
-        b.stack.scale.set(headScaleX, headScaleY, 1.0);
-        this.factory.applyExplosion(b.stack, opts.explodedAmount, this.headFaceMesh);
+        // Subtle laugh bounce micro-squash
+        const laughSquash = activeExpr === 'laugh' ? Math.sin(t * 11.5) * 0.022 : 0;
+        b.stack.scale.set(headScaleX + laughSquash, headScaleY - laughSquash, 1.0);
+        this.factory.applyExplosion(b.stack, dotExplode, this.headFaceMesh);
       } else if (b.isFoot) {
-        // Sleek oval-pitched foot discs echoing the PDF Expression & Stride Sheet
         const walkPitch =
           action === 'walk' || action === 'run'
             ? Math.sin((clipTime / clipDur) * Math.PI * 2 + (b.side < 0 ? 0 : Math.PI)) * 0.28
             : action === 'jump'
             ? -jumpArmLift * 0.35
-            : 0.0;
+            : isLeftBone
+            ? 0.04
+            : -0.02;
         _headQuat.setFromAxisAngle(new THREE.Vector3(0, 0, 1), walkPitch);
         b.stack.quaternion.multiply(_headQuat);
         b.stack.scale.set(1.16, 0.56, 1.0);
-        this.factory.applyExplosion(b.stack, opts.explodedAmount);
+        this.factory.applyExplosion(b.stack, dotExplode);
       } else {
         b.stack.scale.setScalar(1.0);
-        this.factory.applyExplosion(b.stack, opts.explodedAmount);
+        this.factory.applyExplosion(b.stack, dotExplode);
       }
 
       // Compute depth relative to center torso for 12-18% far-side darkening
       _tmpVecB.copy(_tmpVecA).add(baseRootPos).sub(_camPos);
       const dotCamDepth = _tmpVecB.dot(_toCam);
-      const relativeDepth = centerCamDepth - dotCamDepth; // negative = farther from camera
+      const relativeDepth = centerCamDepth - dotCamDepth;
       const dim = b.isHead ? 1.0 : computeDepthAttenuation(relativeDepth, 0.32, 0.16);
       this.factory.applyDimming(b.stack, dim);
+      this.factory.applyRimSheen(b.stack, b.isHead ? sheenAmt : sheenAmt * 0.55, sheenTint);
 
       // Update per-foot contact shadows cleanly on ground mat
       if (b.isFoot && footShadowIdx < 2) {
@@ -608,15 +708,25 @@ export class PaperHumanRig {
     this.bodyShadow.scale.set(bodyShadowScale, 1, bodyShadowScale * 0.82);
     (this.bodyShadow.material as THREE.MeshBasicMaterial).opacity = bodyShadowOpacity;
 
-    // Expression, auto-blink, saccadic gaze & lip-sync viseme update
+    // Expression, auto-blink, eye-line gaze (toward encounter target if set, else natural saccades) & lip-sync viseme
     const blinkAmt = opts.autoBlink ? evaluateDeterministicBlink(t, 17) : 0.0;
-    const gaze = evaluateSaccadicGaze(t, 31);
-    const activeExpr: ExpressionId =
-      action === 'jump' && opts.expression === 'neutral' && jumpAutoExpr
-        ? jumpAutoExpr
-        : action === 'run' && opts.expression === 'neutral'
-        ? 'sprint'
-        : opts.expression;
+    const saccade = evaluateSaccadicGaze(t, 31);
+    const eyeLine = opts.lookTarget
+      ? computeEyeLineGaze(
+          baseRootPos.x + headLocalPos.x,
+          baseRootPos.y + headLocalPos.y,
+          opts.lookTarget.x,
+          opts.lookTarget.y,
+          0.95
+        )
+      : saccade;
+    const finalGazeX = opts.lookTarget ? eyeLine.x + saccade.x * 0.14 : saccade.x;
+    const finalGazeY =
+      jumpGazeY !== null
+        ? jumpGazeY
+        : opts.lookTarget
+        ? eyeLine.y + saccade.y * 0.12
+        : saccade.y;
 
     const rms = opts.lipSyncDemo
       ? opts.envelopeVoiceRms && opts.envelopeVoiceRms > 0.02
@@ -629,8 +739,8 @@ export class PaperHumanRig {
       species: 'human',
       expression: activeExpr,
       blinkAmt,
-      gazeX: gaze.x,
-      gazeY: jumpGazeY !== null ? jumpGazeY : gaze.y,
+      gazeX: finalGazeX,
+      gazeY: finalGazeY,
       visemeOverride: viseme,
     });
 

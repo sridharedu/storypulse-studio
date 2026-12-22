@@ -5,9 +5,12 @@
 import {
   type ActionMode,
   type ExpressionId,
+  type JourneyMoodSample,
   clampNum,
   evaluateFivePhaseJump,
+  evaluateLandingRecoil,
   lerpNum,
+  sampleJourneyMood,
   smoothstepNum,
 } from './paperKinematics';
 
@@ -24,6 +27,15 @@ export interface JourneyActorState {
   expression: ExpressionId;
   lipSync: boolean;
   scale: number;
+  lookTarget: { x: number; y: number } | null;
+}
+
+export interface JourneyParticleCue {
+  kind: 'dust' | 'sparkle' | 'petal';
+  x: number;
+  y: number;
+  z: number;
+  intensity: number;
 }
 
 export interface JourneyFrameState {
@@ -37,6 +49,9 @@ export interface JourneyFrameState {
   cameraPos: { x: number; y: number; z: number };
   cameraTarget: { x: number; y: number; z: number };
   cameraFov: number;
+  cameraRoll: number; // radians — gentle Dutch tilt on Cobra tension & leap
+  mood: JourneyMoodSample;
+  particleCues: JourneyParticleCue[];
   human: JourneyActorState;
   humanJumpU: number | null;
   bird: JourneyActorState;
@@ -53,7 +68,12 @@ function integrateScroll(t: number): { scrollX: number; scrollSpeed: number } {
     if (u < 24.5) return lerpNum(1.15, 2.05, smoothstepNum(19.0, 21.0, u));
     if (u < 30.0) return lerpNum(2.05, 0.55, smoothstepNum(24.5, 28.0, u));
     if (u < 33.4) return lerpNum(0.55, 0.18, smoothstepNum(30.0, 32.0, u));
-    if (u < 36.2) return 1.12; // joyful forward leap across clearing
+    if (u < 36.2) {
+      // Subtle slow-motion hang feel near leap apex
+      const ju = (u - 33.4) / 2.8;
+      const hang = 1.0 - 0.35 * Math.sin(clampNum((ju - 0.25) / 0.5, 0, 1) * Math.PI);
+      return 1.12 * hang;
+    }
     if (u < 42.5) return lerpNum(1.12, 0.42, smoothstepNum(36.2, 40.0, u));
     return lerpNum(0.42, 0.06, smoothstepNum(42.5, 49.0, u));
   };
@@ -74,6 +94,7 @@ function integrateScroll(t: number): { scrollX: number; scrollSpeed: number } {
 export function sampleJourneyAct(tRaw: number): JourneyFrameState {
   const t = clampNum(tRaw, 0, JOURNEY_DURATION_SEC);
   const { scrollX, scrollSpeed } = integrateScroll(t);
+  const mood = sampleJourneyMood(t);
 
   // Beat title & index
   let beatIndex: 1 | 2 | 3 | 4 | 5 = 1;
@@ -92,13 +113,13 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
     beatTitle = '2 · The Bird';
   }
 
-  // Human choreography (strictly crisp open A-stance at rest, lively walk/run/jump across story)
+  // Human choreography (open airy contrapposto A-stance at rest, lively walk/run/jump across story)
   let hAction: ActionMode = 'idle';
   let hExpr: ExpressionId = 'neutral';
   let hLip = false;
   let hX = 0;
   let hJumpU: number | null = null;
-  let hYOff = 0;
+  const hYOff = 0;
 
   if (t < 8.5) {
     hAction = 'idle';
@@ -119,14 +140,16 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
   } else if (t < 33.4) {
     hAction = 'idle';
     hExpr = t < 31.8 ? 'curious' : 'shout';
-    hX = lerpNum(-0.1, -0.45, smoothstepNum(30.0, 32.0, t));
+    hX = lerpNum(-0.1, -0.48, smoothstepNum(30.0, 32.0, t));
   } else if (t < 36.2) {
     hAction = 'jump';
-    hJumpU = clampNum((t - 33.4) / 2.8, 0, 0.999);
+    // Gentle dreamy hang curve stretching time softly near apex
+    const rawU = clampNum((t - 33.4) / 2.8, 0, 0.999);
+    const hangWarped = rawU + Math.sin(rawU * Math.PI * 2) * -0.045;
+    hJumpU = clampNum(hangWarped, 0, 0.999);
     const j = evaluateFivePhaseJump(hJumpU, 0.68);
     hExpr = j.autoExpression;
-    hX = lerpNum(-0.45, 0.05, smoothstepNum(33.4, 36.2, t));
-    hYOff = 0; // Handled directly by PaperHumanRig 5-phase jump
+    hX = lerpNum(-0.48, 0.05, smoothstepNum(33.4, 36.2, t));
   } else if (t < 42.5) {
     hAction = 'walk';
     hExpr = 'laugh';
@@ -141,7 +164,7 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
   const bEnter = smoothstepNum(9.0, 12.2, t);
   const bExit = smoothstepNum(18.5, 21.8, t);
   const bReturn = smoothstepNum(41.5, 44.8, t);
-  let birdVis = t >= 8.8 && (t <= 22.0 || t >= 41.2);
+  const birdVis = t >= 8.8 && (t <= 22.0 || t >= 41.2);
   let birdX = 4.6;
   let birdY = 0.0;
   let birdAction: ActionMode = 'run';
@@ -182,66 +205,122 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
   const tortoiseX = lerpNum(4.4, 1.55, tEnter);
   const tortoiseAction: ActionMode = t < 45.8 ? 'walk' : 'idle';
 
+  // Mutual eye-line targets so actors genuinely look at each other during encounters
+  const humanHeadY = hJumpU !== null ? 1.56 + evaluateFivePhaseJump(hJumpU, 0.68).yOffset : 1.56;
+  const humanEyePos = { x: hX, y: humanHeadY };
+  const birdEyePos = { x: birdX, y: birdY + 1.02 };
+  const dogEyePos = { x: dogX, y: 0.72 };
+  const cobraEyePos = { x: cobraX, y: 1.05 };
+  const tortoiseEyePos = { x: tortoiseX + 0.45, y: 0.36 };
+
+  let humanLook: { x: number; y: number } | null = null;
+  if (beatIndex === 2 && birdVis) {
+    humanLook = birdEyePos;
+  } else if (beatIndex === 3 && dogVis) {
+    humanLook = dogEyePos;
+  } else if (beatIndex === 4 && cobraVis) {
+    humanLook = cobraEyePos;
+  } else if (beatIndex === 5 && tortoiseVis) {
+    humanLook = t > 46.5 ? { x: 0, y: 1.55 } : tortoiseEyePos;
+  }
+
   // Creative 30%-50% Exploded Z breathing focus curve synchronized to story beats
-  let explodePulse = 0.36 + 0.05 * Math.sin(t * 1.9);
+  let explodePulse = 0.355 + 0.045 * Math.sin(t * 1.9);
   if (beatIndex === 2) {
-    explodePulse = 0.40 + 0.08 * Math.sin(t * 3.1);
+    explodePulse = 0.395 + 0.075 * Math.sin(t * 3.1);
   } else if (beatIndex === 3) {
-    explodePulse = 0.41 + 0.085 * Math.sin(t * 4.2);
+    explodePulse = 0.41 + 0.08 * Math.sin(t * 4.2);
   } else if (beatIndex === 4) {
     const leapBoost = hJumpU !== null ? Math.sin(hJumpU * Math.PI) * 0.09 : 0;
-    explodePulse = 0.40 + leapBoost + 0.03 * Math.sin(t * 4.8);
+    explodePulse = 0.395 + leapBoost + 0.03 * Math.sin(t * 4.8);
   } else if (beatIndex === 5) {
     explodePulse = 0.34 + 0.04 * Math.sin(t * 1.6);
   }
   explodePulse = clampNum(explodePulse, 0.30, 0.50);
 
-  // Cinematic gentle camera work across the 50-second journey
-  const breatheX = Math.sin(t * 0.62) * 0.16;
-  const breatheY = Math.sin(t * 0.85) * 0.07;
+  // Cinematic camera choreography with shot language, Dutch roll, and damped landing recoil
+  const breatheX = Math.sin(t * 0.62) * 0.14;
+  const breatheY = Math.sin(t * 0.85) * 0.06;
+  const walkBob =
+    hAction === 'run'
+      ? Math.abs(Math.sin(t * 7.8)) * 0.042
+      : hAction === 'walk'
+      ? Math.abs(Math.sin(t * 5.2)) * 0.022
+      : 0;
+  const landingRecoil = evaluateLandingRecoil(hJumpU);
+
   let camZ = 9.0;
   let camY = 1.10;
   let camX = 0.0;
   let tgtY = 0.90;
   let tgtX = 0.0;
   let fov = 26.0;
+  let roll = 0.0;
 
   if (t < 9.0) {
+    // Beat 1: Gentle crane-down establishing reveal onto open standing Human
     const k = smoothstepNum(0.0, 9.0, t);
-    camZ = lerpNum(9.4, 8.2, k);
-    camY = lerpNum(1.22, 1.05, k);
-    camX = lerpNum(-0.35, 0.25, k);
-    tgtY = lerpNum(0.98, 0.90, k);
+    camZ = lerpNum(10.0, 8.2, k);
+    camY = lerpNum(1.72, 1.04, smoothstepNum(0.0, 6.2, t));
+    camX = lerpNum(-0.45, 0.22, k);
+    tgtY = lerpNum(1.12, 0.92, smoothstepNum(0.0, 6.2, t));
+    fov = lerpNum(28.0, 25.5, k);
   } else if (t < 19.0) {
+    // Beat 2: Smooth dolly two-shot framing Human + Bird
     const k = smoothstepNum(9.0, 14.0, t);
-    camZ = lerpNum(8.2, 9.4, k);
-    camX = lerpNum(0.25, 0.85, k);
-    tgtX = lerpNum(0.0, 0.48, k);
-    camY = 1.12;
+    camZ = lerpNum(8.2, 9.5, k);
+    camX = lerpNum(0.22, 0.78, k);
+    tgtX = lerpNum(0.0, 0.45, k);
+    camY = 1.14;
+    fov = 26.0;
   } else if (t < 30.0) {
+    // Beat 3: Playful low-to-mid tracking dolly two-shot with Dog
     const k = smoothstepNum(19.0, 24.0, t);
-    camZ = lerpNum(9.4, 10.6, k);
-    camX = lerpNum(0.85, -0.55, k);
-    tgtX = lerpNum(0.48, -0.52, k);
-    camY = 1.08;
-    fov = lerpNum(26.0, 27.5, smoothstepNum(19.0, 22.0, t));
+    camZ = lerpNum(9.5, 10.6, k);
+    camX = lerpNum(0.78, -0.58, k);
+    tgtX = lerpNum(0.45, -0.50, k);
+    camY = 1.04;
+    fov = lerpNum(26.0, 27.6, smoothstepNum(19.0, 22.0, t));
+    roll = Math.sin(t * 1.1) * 0.008;
   } else if (t < 40.0) {
+    // Beat 4: Anticipatory pull-back + subtle Dutch tilt for Cobra, then soaring leap tracking!
     const k = smoothstepNum(30.0, 33.4, t);
     const jumpArc = hJumpU !== null ? Math.sin(hJumpU * Math.PI) : 0;
-    camZ = lerpNum(10.6, 11.4, k) - jumpArc * 0.4;
-    camX = lerpNum(-0.55, 0.45, k);
-    tgtX = lerpNum(-0.52, 0.42, k);
-    camY = 1.10 + jumpArc * 0.36;
-    tgtY = 0.88 + jumpArc * 0.28;
-    fov = 27.5 + jumpArc * 2.2;
+    const tension = smoothstepNum(30.2, 32.8, t) * (1.0 - smoothstepNum(33.4, 34.8, t));
+    camZ = lerpNum(10.6, 11.4, k) - jumpArc * 0.55 + tension * 0.45;
+    camX = lerpNum(-0.58, 0.44, k);
+    tgtX = lerpNum(-0.50, 0.38, k);
+    camY = 1.10 + jumpArc * 0.38;
+    tgtY = 0.88 + jumpArc * 0.30;
+    fov = 27.5 + jumpArc * 2.8 - tension * 1.2;
+    roll = tension * -0.032 + jumpArc * 0.018; // ~-1.8 deg Dutch tilt on Cobra stare-down
   } else {
+    // Beat 5: Serene ensemble wide pullback under twilight sky
     const k = smoothstepNum(40.0, 48.0, t);
-    camZ = lerpNum(11.4, 12.6, k);
-    camX = lerpNum(0.45, 0.0, k);
-    tgtX = lerpNum(0.42, 0.0, k);
-    camY = lerpNum(1.12, 1.32, k);
-    tgtY = lerpNum(0.88, 0.82, k);
-    fov = lerpNum(27.5, 28.0, k);
+    camZ = lerpNum(11.4, 12.8, k);
+    camX = lerpNum(0.44, 0.0, k);
+    tgtX = lerpNum(0.38, 0.0, k);
+    camY = lerpNum(1.12, 1.38, k);
+    tgtY = lerpNum(0.88, 0.84, k);
+    fov = lerpNum(27.5, 28.5, k);
+  }
+
+  // Deterministic particle cues (soft dust puffs, laugh petals, bird sparkles)
+  const particleCues: JourneyParticleCue[] = [];
+  if (hAction === 'walk' || hAction === 'run') {
+    particleCues.push({ kind: 'dust', x: hX - 0.14, y: 0.08, z: 0.14, intensity: hAction === 'run' ? 0.9 : 0.45 });
+  }
+  if (hJumpU !== null && (hJumpU < 0.24 || hJumpU > 0.80)) {
+    particleCues.push({ kind: 'dust', x: hX, y: 0.08, z: 0.16, intensity: 1.0 });
+  }
+  if (hExpr === 'laugh' || (hJumpU !== null && hJumpU > 0.35 && hJumpU < 0.65)) {
+    particleCues.push({ kind: 'petal', x: hX, y: humanHeadY + 0.16, z: 0.18, intensity: 0.85 });
+  }
+  if (birdVis) {
+    particleCues.push({ kind: 'sparkle', x: birdX, y: birdY + 0.72, z: -0.22, intensity: 0.75 });
+  }
+  if (dogVis && dogAction === 'run') {
+    particleCues.push({ kind: 'dust', x: dogX - 0.25, y: 0.08, z: -0.14, intensity: 0.55 });
   }
 
   const fadeOut = smoothstepNum(48.0, 50.0, t);
@@ -254,9 +333,12 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
     scrollSpeed,
     explodePulse,
     fadeOut,
-    cameraPos: { x: camX + breatheX, y: camY + breatheY, z: camZ },
-    cameraTarget: { x: tgtX, y: tgtY, z: 0 },
+    cameraPos: { x: camX + breatheX, y: camY + breatheY + walkBob + landingRecoil, z: camZ },
+    cameraTarget: { x: tgtX, y: tgtY + landingRecoil * 0.6, z: 0 },
     cameraFov: fov,
+    cameraRoll: roll,
+    mood,
+    particleCues,
     human: {
       visible: true,
       x: hX,
@@ -266,6 +348,7 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
       expression: hExpr,
       lipSync: hLip,
       scale: 1.0,
+      lookTarget: humanLook,
     },
     humanJumpU: hJumpU,
     bird: {
@@ -277,6 +360,7 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
       expression: birdExpr,
       lipSync: false,
       scale: 0.84,
+      lookTarget: humanEyePos,
     },
     dog: {
       visible: dogVis,
@@ -287,6 +371,7 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
       expression: dogExpr,
       lipSync: false,
       scale: 0.96,
+      lookTarget: cobraVis && t > 30.8 && t < 35.5 ? cobraEyePos : humanEyePos,
     },
     cobra: {
       visible: cobraVis,
@@ -297,6 +382,7 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
       expression: cobraExpr,
       lipSync: false,
       scale: 0.94,
+      lookTarget: humanEyePos,
     },
     tortoise: {
       visible: tortoiseVis,
@@ -307,6 +393,7 @@ export function sampleJourneyAct(tRaw: number): JourneyFrameState {
       expression: 'neutral',
       lipSync: false,
       scale: 0.90,
+      lookTarget: humanEyePos,
     },
   };
 }

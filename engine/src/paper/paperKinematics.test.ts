@@ -8,15 +8,20 @@ import {
   PARALLAX_SPEEDS,
   TORTOISE_CANON_DOT_COUNT,
   computeDepthAttenuation,
+  computeEyeLineGaze,
   computeOutwardArmOffset,
   computeRingZOffset,
+  constrainArmArc,
   evaluateBreathExpansion,
+  evaluateCascadedExplodePulse,
   evaluateDeterministicBlink,
   evaluateExplodePulse,
   evaluateFivePhaseJump,
   evaluateHeadLagTime,
+  evaluateLandingRecoil,
   evaluateLipSyncViseme,
   evaluateStackFanYaw,
+  sampleJourneyMood,
   sampleSyntheticSpeechRms,
 } from './paperKinematics';
 import { JOURNEY_DURATION_SEC, JOURNEY_TOTAL_FRAMES, sampleJourneyAct } from './journeyAct';
@@ -92,27 +97,52 @@ test('ring Z-offset smoothly expands when explodedAmount increases', () => {
   assert.ok(exploded > closed * 8, 'exploded stack should clearly separate layers along Z');
 });
 
-test('outward arm clearance always pushes limbs away from torso center', () => {
+test('outward arm clearance and arc constraint keep limbs clear of torso', () => {
   const leftWorldPos = computeOutwardArmOffset(0.18, 0.0, 0.44, 0.05);
   const rightWorldPos = computeOutwardArmOffset(-0.18, 0.0, 0.44, 0.05);
   assert.ok(leftWorldPos >= 0.44, `expected >= 0.44, got ${leftWorldPos}`);
   assert.ok(rightWorldPos <= -0.44, `expected <= -0.44, got ${rightWorldPos}`);
-  const shiftedLeft = computeOutwardArmOffset(0.55, 0.0, 0.44, 0.08);
-  assert.ok(shiftedLeft > 0.55, 'already-wide limb still pushes outward');
+
+  const arcL = constrainArmArc(0.295, 1.44, 0.12, 1.15, 0.24, 0.34, 0.0, 0.36, 1);
+  const arcR = constrainArmArc(-0.295, 1.44, -0.12, 1.15, 0.24, 0.34, 0.0, 0.36, -1);
+  assert.ok(arcL.x >= 0.36, `left arc must clear torso: ${arcL.x}`);
+  assert.ok(arcR.x <= -0.36, `right arc must clear torso: ${arcR.x}`);
 });
 
-test('creative Exploded Z pulse stays inside 30%-50% band and honors overrides', () => {
+test('creative Exploded Z pulse & cascaded accordion ripple stay inside 30%-50% band', () => {
   for (const action of ['idle', 'walk', 'run', 'jump'] as const) {
     for (const expr of ['neutral', 'laugh', 'shout', 'curious'] as const) {
       for (let i = 0; i < 20; i++) {
         const p = evaluateExplodePulse(i * 0.27, action, expr, true, null);
         assert.ok(p >= 0.30 && p <= 0.50, `pulse out of [0.30,0.50]: ${p}`);
+        const c = evaluateCascadedExplodePulse(p, i * 0.27, i % 13, 13, true, null);
+        assert.ok(c >= 0.30 && c <= 0.50, `cascaded pulse out of [0.30,0.50]: ${c}`);
       }
     }
   }
   assert.equal(evaluateExplodePulse(1.0, 'walk', 'laugh', false, null), 0);
-  assert.equal(evaluateExplodePulse(1.0, 'walk', 'laugh', true, 0.85), 0.85);
+  assert.equal(evaluateCascadedExplodePulse(0.4, 1.0, 3, 13, true, 0.85), 0.85);
   assert.ok(evaluateStackFanYaw(0.4) < evaluateStackFanYaw(1.0));
+});
+
+test('eye-line gaze tracks target direction and landing recoil triggers softly', () => {
+  const lookRight = computeEyeLineGaze(0, 1.5, 2.0, 1.5);
+  const lookLeft = computeEyeLineGaze(0, 1.5, -2.0, 1.5);
+  assert.ok(lookRight.x > 0.4);
+  assert.ok(lookLeft.x < -0.4);
+  assert.equal(evaluateLandingRecoil(0.5), 0);
+  assert.ok(Math.abs(evaluateLandingRecoil(0.86)) > 0.01);
+});
+
+test('mood curve evolves smoothly from sunrise to twilight fireflies', () => {
+  const sunrise = sampleJourneyMood(1.0);
+  const meadow = sampleJourneyMood(18.0);
+  const dusk = sampleJourneyMood(33.5);
+  const twilight = sampleJourneyMood(48.0);
+  assert.ok(sunrise.fireflyGlow < 0.2);
+  assert.ok(meadow.keyIntensity >= sunrise.keyIntensity);
+  assert.ok(dusk.fireflyGlow > meadow.fireflyGlow);
+  assert.ok(twilight.fireflyGlow > 0.9);
 });
 
 test('5-layer parallax speeds ascend monotonically from L0 to L4', () => {
@@ -122,13 +152,14 @@ test('5-layer parallax speeds ascend monotonically from L0 to L4', () => {
   assert.ok(PARALLAX_SPEEDS.L3 < PARALLAX_SPEEDS.L4);
 });
 
-test('50s Journey Act samples all 5 beats deterministically across 1200 frames', () => {
+test('50s Journey Act samples all 5 beats with eye-lines, Dutch roll, and particles', () => {
   assert.equal(JOURNEY_TOTAL_FRAMES, 1200);
   assert.equal(JOURNEY_DURATION_SEC, 50.0);
 
   const b1 = sampleJourneyAct(2.0);
   const b2 = sampleJourneyAct(14.0);
   const b3 = sampleJourneyAct(25.0);
+  const cobraStare = sampleJourneyAct(32.5);
   const b4 = sampleJourneyAct(34.8);
   const b5 = sampleJourneyAct(46.0);
   const end = sampleJourneyAct(50.0);
@@ -136,13 +167,18 @@ test('50s Journey Act samples all 5 beats deterministically across 1200 frames',
   assert.equal(b1.beatIndex, 1);
   assert.equal(b2.beatIndex, 2);
   assert.equal(b2.bird.visible, true);
+  assert.ok(b2.human.lookTarget !== null, 'human should look at Bird in Beat 2');
   assert.equal(b3.beatIndex, 3);
   assert.equal(b3.dog.visible, true);
+  assert.ok(b3.human.lookTarget !== null, 'human should look at Dog in Beat 3');
+  assert.ok(cobraStare.cameraRoll < -0.01, 'cobra stare-down uses subtle Dutch tilt');
   assert.equal(b4.beatIndex, 4);
   assert.equal(b4.cobra.visible, true);
   assert.equal(b4.human.action, 'jump');
+  assert.ok(b4.particleCues.length > 0, 'leap emits particle cues');
   assert.equal(b5.beatIndex, 5);
   assert.equal(b5.tortoise.visible, true);
+  assert.ok(b5.mood.fireflyGlow > 0.85, 'finale awakens glowing fireflies');
   assert.ok(end.scrollX > b1.scrollX, 'world must scroll forward across 50s act');
   assert.ok(end.fadeOut > 0.95, 'ending fades smoothly');
   assert.ok(b4.explodePulse >= 0.30 && b4.explodePulse <= 0.50);

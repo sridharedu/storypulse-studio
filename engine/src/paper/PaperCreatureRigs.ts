@@ -7,6 +7,8 @@ import {
   type ExpressionId,
   PAPER_COLORS,
   computeDepthAttenuation,
+  computeEyeLineGaze,
+  evaluateCascadedExplodePulse,
   evaluateDeterministicBlink,
   evaluateFivePhaseJump,
   evaluateLipSyncViseme,
@@ -21,6 +23,9 @@ export interface CreatureEvalOptions {
   lipSyncDemo: boolean;
   explodedAmount: number;
   showMotionArcs: boolean;
+  lookTarget?: { x: number; y: number } | null;
+  pulseZEnabled?: boolean;
+  manualExplode?: number | null;
 }
 
 const _camPos = new THREE.Vector3();
@@ -212,24 +217,52 @@ export class PaperDogRig {
     camera.getWorldDirection(_toCam).negate();
     const centerDepth = this.root.position.clone().sub(_camPos).dot(_toCam);
 
-    for (const b of this.bindings) {
+    const pulseEnabled = opts.pulseZEnabled ?? true;
+    const manualOverride = opts.manualExplode ?? null;
+    const wagOffset = opts.expression === 'laugh' ? Math.sin(t * 12.5) * 0.14 : Math.sin(t * 5.2) * 0.04;
+    const headTilt = opts.expression === 'laugh' ? Math.sin(t * 4.5) * 0.09 : opts.expression === 'curious' ? 0.08 : 0;
+    let headWorldX = this.root.position.x;
+    let headWorldY = this.root.position.y + 0.72;
+
+    for (let i = 0; i < this.bindings.length; i++) {
+      const b = this.bindings[i];
       b.bone.getWorldPosition(_tmpA);
       this.root.worldToLocal(_tmpA);
       _tmpA.y += groundLift + yOff + (b.offsetY ?? 0);
+      if (b.bone.name.includes('Tail')) {
+        _tmpA.y += Math.abs(wagOffset) * 0.65;
+        _tmpA.x += wagOffset * (b.bone.name.endsWith('1') ? 1.2 : 0.6);
+      }
       b.stack.position.copy(_tmpA);
-      billboardStack(b.stack, camera, 0, opts.explodedAmount);
+      if (b.isHead) {
+        headWorldX = this.root.position.x + _tmpA.x * this.root.scale.x;
+        headWorldY = this.root.position.y + _tmpA.y * this.root.scale.y;
+      }
+      const dotExplode = evaluateCascadedExplodePulse(opts.explodedAmount, t, i, this.bindings.length, pulseEnabled, manualOverride);
+      billboardStack(b.stack, camera, b.isHead ? headTilt : 0, dotExplode);
 
       const d = b.stack.getWorldPosition(_tmpB).sub(_camPos).dot(_toCam);
       this.factory.applyDimming(b.stack, b.isHead ? 1.0 : computeDepthAttenuation(centerDepth - d, 0.35, 0.16));
-      this.factory.applyExplosion(b.stack, opts.explodedAmount, b.isHead ? this.headFaceMesh : undefined);
+      this.factory.applyExplosion(b.stack, dotExplode, b.isHead ? this.headFaceMesh : undefined);
+      this.factory.applyRimSheen(b.stack, opts.expression === 'laugh' ? 0.10 : 0, '#FFE3A8');
     }
 
     this.shadow.visible = this.root.position.y <= 0.22;
     this.shadow.scale.set(shScale, 1, shScale * 0.72);
-    const gaze = evaluateSaccadicGaze(t, 53);
+    const saccade = evaluateSaccadicGaze(t, 53);
+    const eyeLine = opts.lookTarget
+      ? computeEyeLineGaze(headWorldX, headWorldY, opts.lookTarget.x, opts.lookTarget.y, 0.92)
+      : saccade;
     const blink = opts.autoBlink ? evaluateDeterministicBlink(t, 41) : 0;
     const viseme = opts.lipSyncDemo ? evaluateLipSyncViseme(sampleSyntheticSpeechRms(t)) : null;
-    this.faceRenderer.render({ species: 'dog', expression: opts.expression, blinkAmt: blink, gazeX: gaze.x, gazeY: gaze.y, visemeOverride: viseme });
+    this.faceRenderer.render({
+      species: 'dog',
+      expression: opts.expression,
+      blinkAmt: blink,
+      gazeX: opts.lookTarget ? eyeLine.x + saccade.x * 0.12 : saccade.x,
+      gazeY: opts.lookTarget ? eyeLine.y + saccade.y * 0.10 : saccade.y,
+      visemeOverride: viseme,
+    });
     this.motionArcs.visible = opts.showMotionArcs;
     return { jumpPhaseLabel };
   }
@@ -385,8 +418,14 @@ export class PaperCobraRig {
       }
     }
 
+    const pulseEnabled = opts.pulseZEnabled ?? true;
+    const manualOverride = opts.manualExplode ?? null;
+    const threatSway = action === 'run' || action === 'jump' ? Math.sin(t * 5.4) * 0.08 : Math.sin(t * 2.1) * 0.03;
+    const sheen = action === 'run' || action === 'jump' ? 0.11 : 0;
+
     let hoodIdx = 0;
-    for (const b of this.bindings) {
+    for (let i = 0; i < this.bindings.length; i++) {
+      const b = this.bindings[i];
       b.bone.getWorldPosition(_tmpA);
       this.root.worldToLocal(_tmpA);
       _tmpA.y += groundLift;
@@ -396,46 +435,60 @@ export class PaperCobraRig {
         _tmpA.x += wave;
       }
 
+      const dotExplode = evaluateCascadedExplodePulse(opts.explodedAmount, t, i, this.bindings.length, pulseEnabled, manualOverride);
+
       if (b.isHood) {
         const side = hoodIdx === 0 ? -1 : 1;
         hoodIdx++;
-        const flare = action === 'run' || action === 'jump' ? 1.24 : 1.05;
+        const flare = action === 'run' || action === 'jump' ? 1.28 + Math.sin(t * 6.0) * 0.05 : 1.05;
         // Symmetrically frame cobra head behind face along camera depth vector
         _tmpA.copy(headPos);
-        _tmpA.x += side * 0.22 * flare;
+        _tmpA.x += side * 0.22 * flare + threatSway * 0.4;
         _tmpA.y -= 0.02;
         _tmpA.addScaledVector(_toCam, -0.18);
         b.stack.position.copy(_tmpA);
-        billboardStack(b.stack, camera, side * -0.18, opts.explodedAmount);
+        billboardStack(b.stack, camera, side * -0.18 + threatSway * 0.5, dotExplode);
         b.stack.scale.set(1.06 * flare, 1.38 * flare, 1.0);
         this.factory.applyDimming(b.stack, 0.90);
       } else if (b.isHead) {
+        _tmpA.x += threatSway * 0.45;
         _tmpA.addScaledVector(_toCam, 0.08);
         b.stack.position.copy(_tmpA);
-        billboardStack(b.stack, camera, 0, opts.explodedAmount);
+        billboardStack(b.stack, camera, threatSway * 0.6, dotExplode);
         this.factory.applyDimming(b.stack, 1.0);
       } else if (b.bone.name === 'Cobra_Jaw') {
         _tmpA.copy(headPos);
+        _tmpA.x += threatSway * 0.45;
         _tmpA.y -= 0.26;
         _tmpA.addScaledVector(_toCam, -0.06);
         b.stack.position.copy(_tmpA);
-        billboardStack(b.stack, camera, 0, opts.explodedAmount);
+        billboardStack(b.stack, camera, 0, dotExplode);
         this.factory.applyDimming(b.stack, 0.94);
       } else {
         b.stack.position.copy(_tmpA);
-        billboardStack(b.stack, camera, 0, opts.explodedAmount);
+        billboardStack(b.stack, camera, 0, dotExplode);
       }
-      this.factory.applyExplosion(b.stack, opts.explodedAmount, b.isHead ? this.headFaceMesh : undefined);
+      this.factory.applyExplosion(b.stack, dotExplode, b.isHead ? this.headFaceMesh : undefined);
+      this.factory.applyRimSheen(b.stack, sheen, '#FFB399');
     }
 
-    const gaze = evaluateSaccadicGaze(t, 71);
+    const saccade = evaluateSaccadicGaze(t, 71);
+    const eyeLine = opts.lookTarget
+      ? computeEyeLineGaze(
+          this.root.position.x + headPos.x * this.root.scale.x,
+          this.root.position.y + headPos.y * this.root.scale.y,
+          opts.lookTarget.x,
+          opts.lookTarget.y,
+          0.95
+        )
+      : saccade;
     const blink = opts.autoBlink ? evaluateDeterministicBlink(t, 59) : 0;
     this.faceRenderer.render({
       species: 'cobra',
       expression: action === 'jump' || action === 'run' ? 'shout' : opts.expression,
       blinkAmt: blink,
-      gazeX: gaze.x,
-      gazeY: gaze.y,
+      gazeX: opts.lookTarget ? eyeLine.x + saccade.x * 0.1 : saccade.x,
+      gazeY: opts.lookTarget ? eyeLine.y + saccade.y * 0.1 : saccade.y,
     });
     this.motionArcs.visible = opts.showMotionArcs;
     return { jumpPhaseLabel };
@@ -543,19 +596,40 @@ export class PaperBirdRig {
     this.dots.footL.position.set(-0.14, footY, 0.03);
     this.dots.footR.position.set(0.14, footY, 0.03);
 
-    Object.entries(this.dots).forEach(([k, st]) => {
-      if (k === 'beak') return;
-      billboardStack(st, camera, 0, opts.explodedAmount);
-      this.factory.applyExplosion(st, opts.explodedAmount, k === 'head' ? this.headFaceMesh : undefined);
+    const pulseEnabled = opts.pulseZEnabled ?? true;
+    const manualOverride = opts.manualExplode ?? null;
+    const entries = Object.entries(this.dots).filter(([k]) => k !== 'beak');
+    entries.forEach(([k, st], i) => {
+      const dotExplode = evaluateCascadedExplodePulse(opts.explodedAmount, t, i, entries.length, pulseEnabled, manualOverride);
+      const tilt = k === 'head' ? Math.sin(t * 2.8) * 0.08 : 0;
+      billboardStack(st, camera, tilt, dotExplode);
+      this.factory.applyExplosion(st, dotExplode, k === 'head' ? this.headFaceMesh : undefined);
       this.factory.applyDimming(st, k === 'tail' ? 0.85 : 1.0);
+      this.factory.applyRimSheen(st, opts.expression === 'laugh' ? 0.09 : 0, '#FFF1B8');
     });
     this.dots.footL.scale.set(1.25, 0.62, 1.0);
     this.dots.footR.scale.set(1.25, 0.62, 1.0);
 
+    this.shadow.visible = this.root.position.y <= 0.45;
     this.shadow.scale.set(shScale, 1, shScale * 0.72);
-    const gaze = evaluateSaccadicGaze(t, 91);
+    const saccade = evaluateSaccadicGaze(t, 91);
+    const eyeLine = opts.lookTarget
+      ? computeEyeLineGaze(
+          this.root.position.x + this.dots.head.position.x * this.root.scale.x,
+          this.root.position.y + this.dots.head.position.y * this.root.scale.y,
+          opts.lookTarget.x,
+          opts.lookTarget.y,
+          0.92
+        )
+      : saccade;
     const blink = opts.autoBlink ? evaluateDeterministicBlink(t, 83) : 0;
-    this.faceRenderer.render({ species: 'bird', expression: action === 'jump' ? 'laugh' : opts.expression, blinkAmt: blink, gazeX: gaze.x, gazeY: gaze.y });
+    this.faceRenderer.render({
+      species: 'bird',
+      expression: action === 'jump' ? 'laugh' : opts.expression,
+      blinkAmt: blink,
+      gazeX: opts.lookTarget ? eyeLine.x + saccade.x * 0.14 : saccade.x,
+      gazeY: opts.lookTarget ? eyeLine.y + saccade.y * 0.10 : saccade.y,
+    });
     this.motionArcs.visible = opts.showMotionArcs;
     return { jumpPhaseLabel };
   }
@@ -652,21 +726,42 @@ export class PaperTortoiseRig {
       tail: [-0.56, 0.22 + yOff + wobble * 0.5, 0.0],
     };
 
-    for (const it of this.items) {
+    const pulseEnabled = opts.pulseZEnabled ?? true;
+    const manualOverride = opts.manualExplode ?? null;
+    const breath = Math.sin(t * 1.35) * 0.016;
+    for (let i = 0; i < this.items.length; i++) {
+      const it = this.items[i];
       const [x, y, z] = coords[it.key];
-      it.stack.position.set(x, y, z);
-      billboardStack(it.stack, camera, it.key.startsWith('shell') ? wobble * 0.4 : 0, opts.explodedAmount);
+      const shellBob = it.key.startsWith('shell') ? breath : 0;
+      it.stack.position.set(x, y + shellBob, z);
+      const dotExplode = evaluateCascadedExplodePulse(opts.explodedAmount, t, i, this.items.length, pulseEnabled, manualOverride);
+      billboardStack(it.stack, camera, it.key.startsWith('shell') ? wobble * 0.4 : 0, dotExplode);
       if (it.key.startsWith('leg')) {
         it.stack.scale.set(1.25, 0.65, 1.0);
       }
-      this.factory.applyExplosion(it.stack, opts.explodedAmount, it.isHead ? this.headFaceMesh : undefined);
+      this.factory.applyExplosion(it.stack, dotExplode, it.isHead ? this.headFaceMesh : undefined);
       this.factory.applyDimming(it.stack, it.isFar ? 0.84 : 1.0);
     }
 
     this.shadow.scale.set(shScale, 1, shScale * 0.72);
-    const gaze = evaluateSaccadicGaze(t, 107);
+    const saccade = evaluateSaccadicGaze(t, 107);
+    const eyeLine = opts.lookTarget
+      ? computeEyeLineGaze(
+          this.root.position.x + coords.head[0] * this.root.scale.x,
+          this.root.position.y + coords.head[1] * this.root.scale.y,
+          opts.lookTarget.x,
+          opts.lookTarget.y,
+          0.90
+        )
+      : saccade;
     const blink = opts.autoBlink ? evaluateDeterministicBlink(t, 97) : 0;
-    this.faceRenderer.render({ species: 'tortoise', expression: opts.expression, blinkAmt: blink, gazeX: gaze.x, gazeY: gaze.y });
+    this.faceRenderer.render({
+      species: 'tortoise',
+      expression: opts.expression,
+      blinkAmt: blink,
+      gazeX: opts.lookTarget ? eyeLine.x + saccade.x * 0.12 : saccade.x,
+      gazeY: opts.lookTarget ? eyeLine.y + saccade.y * 0.08 : saccade.y,
+    });
     this.motionArcs.visible = opts.showMotionArcs;
     return { jumpPhaseLabel };
   }

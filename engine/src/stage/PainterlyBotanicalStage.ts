@@ -1,17 +1,24 @@
 import * as THREE from 'three';
-import { PARALLAX_SPEEDS } from '../paper/paperKinematics';
+import type { JourneyParticleCue } from '../paper/journeyAct';
+import { type JourneyMoodSample, PARALLAX_SPEEDS } from '../paper/paperKinematics';
 
 interface ParallaxPlane {
   mesh: THREE.Mesh;
   tex: THREE.CanvasTexture;
   speed: number;
   worldUnitsPerTile: number;
+  baseY: number;
+  swayAmp?: number;
+  swayFreq?: number;
 }
 
 /**
  * Colorful 5-Layer (L0–L4) Infinite-Parallax Rainbow Paper-Craft World.
- * Every texture is drawn with exact periodic horizontal wrap-around so
- * walking, running, and the 50s Journey Act scroll endlessly with zero seams.
+ * - Fixed-horizon rainbow paper arch & sun halo (never slides off-frame!).
+ * - Independent seamless drifting translucent clouds (L0b).
+ * - Fibrous gouache cardstock grain, rim highlights, and inner drop shadows on all layers.
+ * - Dappled sunlit trail pools, wind-swaying canopies, sweeping corner foreground ferns.
+ * - Time-of-day mood grading + twilight glowing fireflies + deterministic paper-punch particles.
  */
 export class PainterlyBotanicalStage {
   readonly group = new THREE.Group();
@@ -19,7 +26,20 @@ export class PainterlyBotanicalStage {
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
   private readonly layers: ParallaxPlane[] = [];
+
+  private readonly skyTintMat: THREE.MeshBasicMaterial;
+  private readonly skyOverlayMat: THREE.ShaderMaterial;
+  private readonly sunHaloMat: THREE.MeshBasicMaterial;
+  private readonly sunHaloMesh: THREE.Mesh;
+  private readonly l1Mat: THREE.MeshBasicMaterial;
+  private readonly l2Mat: THREE.MeshBasicMaterial;
+  private readonly l3Mat: THREE.MeshStandardMaterial;
+  private readonly l4Mat: THREE.MeshBasicMaterial;
+  private readonly cornerLeft: THREE.Mesh;
+  private readonly cornerRight: THREE.Mesh;
+
   private readonly floatingMotes: THREE.InstancedMesh;
+  private readonly moteMat: THREE.MeshBasicMaterial;
   private readonly moteData: Array<{
     x: number;
     y: number;
@@ -28,27 +48,126 @@ export class PainterlyBotanicalStage {
     phase: number;
     scale: number;
   }> = [];
+
+  private readonly fireflies: THREE.InstancedMesh;
+  private readonly fireflyMat: THREE.MeshBasicMaterial;
+  private readonly fireflyData: Array<{
+    x: number;
+    y: number;
+    z: number;
+    speed: number;
+    phase: number;
+    scale: number;
+  }> = [];
+
+  private readonly particles: THREE.InstancedMesh;
+  private readonly particleCount = 42;
+  private readonly dustColor = new THREE.Color('#F7E8CF');
+  private readonly petalPalette = [
+    new THREE.Color('#FF9E8A'),
+    new THREE.Color('#FFD966'),
+    new THREE.Color('#8CE0B5'),
+    new THREE.Color('#8FD3FF'),
+    new THREE.Color('#D1B3FF'),
+  ];
   private readonly dummy = new THREE.Object3D();
 
   constructor(maxAnisotropy = 4) {
     const aniso = Math.max(1, maxAnisotropy);
 
-    // ─── L0: Luminous Rainbow Sky & Horizon (z = -24, 0.03x) ───
-    const l0Tex = this._paintL0RainbowSky();
-    l0Tex.anisotropy = aniso;
-    l0Tex.wrapS = THREE.RepeatWrapping;
-    l0Tex.wrapT = THREE.ClampToEdgeWrapping;
-    const l0W = 68;
-    const l0TileW = 34;
-    l0Tex.repeat.set(l0W / l0TileW, 1);
-    const l0Geo = new THREE.PlaneGeometry(l0W, 24);
-    const l0Mat = new THREE.MeshBasicMaterial({ map: l0Tex, fog: false });
-    const l0Mesh = new THREE.Mesh(l0Geo, l0Mat);
-    l0Mesh.position.set(0, 6.2, -24);
-    this.group.add(l0Mesh);
-    this._track(l0Mesh, l0Geo, l0Mat, l0Tex, PARALLAX_SPEEDS.L0, l0TileW);
+    // ─── L0: Fixed-Horizon Luminous Sky Gradient Shader + Anchored Rainbow Paper Arch ───
+    const skyGeo = new THREE.PlaneGeometry(78, 28);
+    this.skyOverlayMat = new THREE.ShaderMaterial({
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        uTop: { value: new THREE.Color('#5C6EC2') },
+        uMid: { value: new THREE.Color('#5CBBE2') },
+        uHorizon: { value: new THREE.Color('#FFE099') },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uTop;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        varying vec2 vUv;
+        void main() {
+          float y = clamp(vUv.y, 0.0, 1.0);
+          vec3 col = y > 0.48
+            ? mix(uMid, uTop, smoothstep(0.48, 0.96, y))
+            : mix(uHorizon, uMid, smoothstep(0.08, 0.48, y));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const skyMesh = new THREE.Mesh(skyGeo, this.skyOverlayMat);
+    skyMesh.position.set(0, 7.2, -26.5);
+    this.group.add(skyMesh);
+    this.geometries.push(skyGeo);
+    this.materials.push(this.skyOverlayMat);
 
-    // ─── L1: Far Painted Rainbow Hills & Distant Trees (z = -16, 0.16x) ───
+    // Anchored glowing golden sun halo (never wraps!)
+    const sunTex = this._paintSunHaloTexture();
+    const sunGeo = new THREE.PlaneGeometry(24, 16);
+    this.sunHaloMat = new THREE.MeshBasicMaterial({
+      map: sunTex,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      fog: false,
+    });
+    this.sunHaloMesh = new THREE.Mesh(sunGeo, this.sunHaloMat);
+    this.sunHaloMesh.position.set(0, 6.2, -25.4);
+    this.group.add(this.sunHaloMesh);
+    this.geometries.push(sunGeo);
+    this.materials.push(this.sunHaloMat);
+    this.textures.push(sunTex);
+
+    // Anchored pastel rainbow paper-cut arch (stays framed behind the clearing!)
+    const archTex = this._paintAnchoredRainbowArch();
+    const archGeo = new THREE.PlaneGeometry(34, 15.5);
+    this.skyTintMat = new THREE.MeshBasicMaterial({
+      map: archTex,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      fog: false,
+    });
+    const archMesh = new THREE.Mesh(archGeo, this.skyTintMat);
+    archMesh.position.set(0, 5.2, -24.6);
+    this.group.add(archMesh);
+    this.geometries.push(archGeo);
+    this.materials.push(this.skyTintMat);
+    this.textures.push(archTex);
+
+    // ─── L0b: Independent Drifting Paper-Cut Clouds (z = -22.2, 0.055x) ───
+    const cloudTex = this._paintL0Clouds();
+    cloudTex.anisotropy = aniso;
+    cloudTex.wrapS = THREE.RepeatWrapping;
+    cloudTex.wrapT = THREE.ClampToEdgeWrapping;
+    const cloudW = 68;
+    const cloudTileW = 34;
+    cloudTex.repeat.set(cloudW / cloudTileW, 1);
+    const cloudGeo = new THREE.PlaneGeometry(cloudW, 12.0);
+    const cloudMat = new THREE.MeshBasicMaterial({
+      map: cloudTex,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      fog: false,
+    });
+    const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
+    cloudMesh.position.set(0, 8.2, -22.2);
+    this.group.add(cloudMesh);
+    this._track(cloudMesh, cloudGeo, cloudMat, cloudTex, 0.055, cloudTileW, 8.2);
+
+    // ─── L1: Far Painted Rainbow Hills & Distant Dot Trees (z = -16, 0.16x) ───
     const l1Tex = this._paintL1FarHills();
     l1Tex.anisotropy = aniso;
     l1Tex.wrapS = THREE.RepeatWrapping;
@@ -57,16 +176,17 @@ export class PainterlyBotanicalStage {
     const l1TileW = 18;
     l1Tex.repeat.set(l1W / l1TileW, 1);
     const l1Geo = new THREE.PlaneGeometry(l1W, 10.6);
-    const l1Mat = new THREE.MeshBasicMaterial({
+    this.l1Mat = new THREE.MeshBasicMaterial({
       map: l1Tex,
+      color: new THREE.Color('#FFFFFF'),
       transparent: true,
       depthWrite: false,
       fog: false,
     });
-    const l1Mesh = new THREE.Mesh(l1Geo, l1Mat);
+    const l1Mesh = new THREE.Mesh(l1Geo, this.l1Mat);
     l1Mesh.position.set(0, 4.9, -16);
     this.group.add(l1Mesh);
-    this._track(l1Mesh, l1Geo, l1Mat, l1Tex, PARALLAX_SPEEDS.L1, l1TileW);
+    this._track(l1Mesh, l1Geo, this.l1Mat, l1Tex, PARALLAX_SPEEDS.L1, l1TileW, 4.9);
 
     // ─── L2: Mid Colorful Botanical Forest & Blossoms (z = -9.2, 0.38x) ───
     const l2Tex = this._paintL2MidForest();
@@ -77,18 +197,19 @@ export class PainterlyBotanicalStage {
     const l2TileW = 14;
     l2Tex.repeat.set(l2W / l2TileW, 1);
     const l2Geo = new THREE.PlaneGeometry(l2W, 9.2);
-    const l2Mat = new THREE.MeshBasicMaterial({
+    this.l2Mat = new THREE.MeshBasicMaterial({
       map: l2Tex,
+      color: new THREE.Color('#FFFFFF'),
       transparent: true,
       depthWrite: false,
       fog: true,
     });
-    const l2Mesh = new THREE.Mesh(l2Geo, l2Mat);
+    const l2Mesh = new THREE.Mesh(l2Geo, this.l2Mat);
     l2Mesh.position.set(0, 4.55, -9.2);
     this.group.add(l2Mesh);
-    this._track(l2Mesh, l2Geo, l2Mat, l2Tex, PARALLAX_SPEEDS.L2, l2TileW);
+    this._track(l2Mesh, l2Geo, this.l2Mat, l2Tex, PARALLAX_SPEEDS.L2, l2TileW, 4.55, 0.018, 0.72);
 
-    // ─── L3: Tactile Rainbow Meadow Ground Path (y = 0, 1.00x) ───
+    // ─── L3: Tactile Rainbow Meadow Ground Path + Dappled Sunbeam Pools (y = 0, 1.00x) ───
     const l3Tex = this._paintL3GroundPath();
     l3Tex.anisotropy = aniso;
     l3Tex.wrapS = THREE.RepeatWrapping;
@@ -98,17 +219,18 @@ export class PainterlyBotanicalStage {
     l3Tex.repeat.set(l3W / l3TileW, 1);
     const l3Geo = new THREE.PlaneGeometry(l3W, 42);
     l3Geo.rotateX(-Math.PI * 0.5);
-    const l3Mat = new THREE.MeshStandardMaterial({
+    this.l3Mat = new THREE.MeshStandardMaterial({
       map: l3Tex,
-      roughness: 0.95,
+      color: new THREE.Color('#FFFFFF'),
+      roughness: 0.94,
       metalness: 0.0,
       envMapIntensity: 0.14,
     });
-    const l3Mesh = new THREE.Mesh(l3Geo, l3Mat);
-    l3Mesh.position.set(0, 0, -1.0); // spans z = -22 to +20 so Beat 5 pull-back never shows edge
+    const l3Mesh = new THREE.Mesh(l3Geo, this.l3Mat);
+    l3Mesh.position.set(0, 0, -1.0);
     l3Mesh.receiveShadow = true;
     this.group.add(l3Mesh);
-    this._track(l3Mesh, l3Geo, l3Mat, l3Tex, PARALLAX_SPEEDS.L3, l3TileW);
+    this._track(l3Mesh, l3Geo, this.l3Mat, l3Tex, PARALLAX_SPEEDS.L3, l3TileW, 0);
 
     // ─── L4: Rooted Foreground Colorful Botanical Framing (z = +5.0, 1.42x) ───
     const l4Tex = this._paintL4Foreground();
@@ -118,22 +240,45 @@ export class PainterlyBotanicalStage {
     const l4W = 36;
     const l4TileW = 12.0;
     l4Tex.repeat.set(l4W / l4TileW, 1);
-    const l4Geo = new THREE.PlaneGeometry(l4W, 0.96);
-    const l4Mat = new THREE.MeshBasicMaterial({
+    const l4Geo = new THREE.PlaneGeometry(l4W, 1.05);
+    this.l4Mat = new THREE.MeshBasicMaterial({
       map: l4Tex,
+      color: new THREE.Color('#FFFFFF'),
       transparent: true,
       depthWrite: false,
       fog: false,
     });
-    const l4Mesh = new THREE.Mesh(l4Geo, l4Mat);
-    l4Mesh.position.set(0, 0.46, 5.0); // grows straight out of foreground emerald grass
+    const l4Mesh = new THREE.Mesh(l4Geo, this.l4Mat);
+    l4Mesh.position.set(0, 0.49, 5.0);
     l4Mesh.renderOrder = 30;
     this.group.add(l4Mesh);
-    this._track(l4Mesh, l4Geo, l4Mat, l4Tex, PARALLAX_SPEEDS.L4, l4TileW);
+    this._track(l4Mesh, l4Geo, this.l4Mat, l4Tex, PARALLAX_SPEEDS.L4, l4TileW, 0.49, 0.025, 1.05);
+
+    // Outer-corner framing botanical silhouettes subtly swaying at screen edges
+    const cornerTex = this._paintCornerBranchSilhouette();
+    const cornerGeo = new THREE.PlaneGeometry(2.8, 3.2);
+    const cornerMat = new THREE.MeshBasicMaterial({
+      map: cornerTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      fog: false,
+    });
+    this.cornerLeft = new THREE.Mesh(cornerGeo, cornerMat);
+    this.cornerLeft.position.set(-4.35, 1.35, 4.9);
+    this.cornerLeft.renderOrder = 31;
+    this.cornerRight = new THREE.Mesh(cornerGeo, cornerMat);
+    this.cornerRight.scale.x = -1;
+    this.cornerRight.position.set(4.35, 1.35, 4.9);
+    this.cornerRight.renderOrder = 31;
+    this.group.add(this.cornerLeft, this.cornerRight);
+    this.geometries.push(cornerGeo);
+    this.materials.push(cornerMat);
+    this.textures.push(cornerTex);
 
     // ─── Colorful Soft Bokeh / Paper Pollen Motes ───
-    const moteGeo = new THREE.CircleGeometry(0.032, 12);
-    const moteMat = new THREE.MeshBasicMaterial({
+    const moteGeo = new THREE.CircleGeometry(0.034, 12);
+    this.moteMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
       opacity: 0.42,
@@ -146,8 +291,8 @@ export class PainterlyBotanicalStage {
       new THREE.Color('#9ED8FF'),
       new THREE.Color('#DFBEFF'),
     ];
-    const count = 48;
-    this.floatingMotes = new THREE.InstancedMesh(moteGeo, moteMat, count);
+    const moteCount = 48;
+    this.floatingMotes = new THREE.InstancedMesh(moteGeo, this.moteMat, moteCount);
     this.floatingMotes.frustumCulled = false;
 
     let seed = 8821;
@@ -155,7 +300,7 @@ export class PainterlyBotanicalStage {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < moteCount; i++) {
       this.moteData.push({
         x: (rand() - 0.5) * 16.0,
         y: 0.28 + rand() * 3.8,
@@ -171,7 +316,57 @@ export class PainterlyBotanicalStage {
     }
     this.group.add(this.floatingMotes);
     this.geometries.push(moteGeo);
-    this.materials.push(moteMat);
+    this.materials.push(this.moteMat);
+
+    // ─── Warm Glowing Twilight Fireflies (emerge softly in Beats 4–5) ───
+    const ffGeo = new THREE.CircleGeometry(0.052, 12);
+    this.fireflyMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3a8,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const ffCount = 28;
+    this.fireflies = new THREE.InstancedMesh(ffGeo, this.fireflyMat, ffCount);
+    this.fireflies.frustumCulled = false;
+    for (let i = 0; i < ffCount; i++) {
+      this.fireflyData.push({
+        x: (rand() - 0.5) * 13.0,
+        y: 0.35 + rand() * 2.8,
+        z: -4.2 + rand() * 5.2,
+        speed: 0.45 + rand() * 0.65,
+        phase: rand() * Math.PI * 2,
+        scale: 0.6 + rand() * 1.1,
+      });
+    }
+    this.group.add(this.fireflies);
+    this.geometries.push(ffGeo);
+    this.materials.push(this.fireflyMat);
+
+    // ─── Deterministic Paper-Punch Particles (footfall dust, laugh petals, bird sparkles) ───
+    const pGeo = new THREE.CircleGeometry(0.048, 12);
+    const pMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.particles = new THREE.InstancedMesh(pGeo, pMat, this.particleCount);
+    this.particles.frustumCulled = false;
+    this.particles.renderOrder = 22;
+    for (let i = 0; i < this.particleCount; i++) {
+      this.dummy.scale.setScalar(0);
+      this.dummy.updateMatrix();
+      this.particles.setMatrixAt(i, this.dummy.matrix);
+      this.particles.setColorAt(i, this.dustColor);
+    }
+    this.particles.instanceMatrix.needsUpdate = true;
+    if (this.particles.instanceColor) this.particles.instanceColor.needsUpdate = true;
+    this.group.add(this.particles);
+    this.geometries.push(pGeo);
+    this.materials.push(pMat);
+
     this.update(0, 0);
   }
 
@@ -181,79 +376,128 @@ export class PainterlyBotanicalStage {
     mat: THREE.Material,
     tex: THREE.CanvasTexture,
     speed: number,
-    worldUnitsPerTile: number
+    worldUnitsPerTile: number,
+    baseY: number,
+    swayAmp = 0,
+    swayFreq = 0
   ): void {
     this.geometries.push(geo);
     this.materials.push(mat);
     this.textures.push(tex);
-    this.layers.push({ mesh, tex, speed, worldUnitsPerTile });
+    this.layers.push({ mesh, tex, speed, worldUnitsPerTile, baseY, swayAmp, swayFreq });
   }
 
-  /** Helper: executes a drawing callback 3× at x-w, x, x+w for guaranteed zero-seam wrapping. */
   private _drawWrapped(w: number, drawFn: (offsetX: number) => void): void {
     drawFn(-w);
     drawFn(0);
     drawFn(w);
   }
 
-  private _paintL0RainbowSky(): THREE.CanvasTexture {
+  /** Subtle tactile fibrous cardstock grain stamp overlaid on painted canvas textures. */
+  private _applyPaperGrain(ctx: CanvasRenderingContext2D, w: number, h: number, seedBase: number, strength = 0.045): void {
+    let seed = seedBase;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    ctx.save();
+    for (let i = 0; i < Math.min(2400, Math.floor((w * h) / 280)); i++) {
+      const x = rand() * w;
+      const y = rand() * h;
+      const light = rand() > 0.48;
+      ctx.fillStyle = light ? `rgba(255,250,238,${strength})` : `rgba(42,32,54,${strength * 0.85})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    ctx.restore();
+  }
+
+  private _paintSunHaloTexture(): THREE.CanvasTexture {
+    const w = 512;
+    const h = 384;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(w * 0.5, h * 0.58, 12, w * 0.5, h * 0.58, w * 0.46);
+    g.addColorStop(0.0, 'rgba(255, 251, 224, 0.92)');
+    g.addColorStop(0.22, 'rgba(255, 232, 162, 0.55)');
+    g.addColorStop(0.55, 'rgba(255, 200, 148, 0.16)');
+    g.addColorStop(1.0, 'rgba(255, 200, 148, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private _paintAnchoredRainbowArch(): THREE.CanvasTexture {
     const w = 1280;
     const h = 640;
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, w, h);
 
-    // Radiant rainbow storybook sky gradient (lavender -> sky -> aqua -> butter gold -> coral peach)
-    const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0.0, '#6B59A8');
-    grad.addColorStop(0.24, '#56A9D9');
-    grad.addColorStop(0.50, '#8AD8CB');
-    grad.addColorStop(0.74, '#FBE08C');
-    grad.addColorStop(0.92, '#F7A489');
-    grad.addColorStop(1.0, '#E98CA6');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle pastel rainbow paper arc sweeping gently behind the horizon
     const cx = w * 0.5;
-    const cy = h * 0.96;
+    const cy = h * 0.98;
     const bands = [
-      { r: 470, col: 'rgba(244, 128, 128, 0.22)' },
-      { r: 444, col: 'rgba(250, 204, 108, 0.24)' },
-      { r: 418, col: 'rgba(130, 214, 152, 0.22)' },
-      { r: 392, col: 'rgba(108, 198, 240, 0.22)' },
-      { r: 366, col: 'rgba(174, 134, 224, 0.20)' },
+      { r: 515, col: 'rgba(238, 114, 112, 0.34)', rim: 'rgba(255, 225, 205, 0.25)' },
+      { r: 481, col: 'rgba(248, 198, 92, 0.36)', rim: 'rgba(255, 245, 200, 0.25)' },
+      { r: 447, col: 'rgba(116, 208, 142, 0.34)', rim: 'rgba(225, 255, 228, 0.22)' },
+      { r: 413, col: 'rgba(92, 188, 238, 0.34)', rim: 'rgba(220, 244, 255, 0.22)' },
+      { r: 379, col: 'rgba(164, 122, 218, 0.30)', rim: 'rgba(238, 224, 255, 0.20)' },
     ];
     for (const b of bands) {
       ctx.beginPath();
       ctx.arc(cx, cy, b.r, Math.PI, Math.PI * 2);
       ctx.strokeStyle = b.col;
-      ctx.lineWidth = 24;
+      ctx.lineWidth = 34;
+      ctx.stroke();
+
+      // Subtle paper-cut top edge rim highlight
+      ctx.beginPath();
+      ctx.arc(cx, cy, b.r + 16, Math.PI, Math.PI * 2);
+      ctx.strokeStyle = b.rim;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
 
-    // Soft glowing golden sun halo
-    const sunG = ctx.createRadialGradient(w * 0.5, h * 0.64, 22, w * 0.5, h * 0.64, 260);
-    sunG.addColorStop(0, 'rgba(255, 250, 218, 0.72)');
-    sunG.addColorStop(0.35, 'rgba(255, 232, 168, 0.32)');
-    sunG.addColorStop(1, 'rgba(255, 232, 168, 0.0)');
-    ctx.fillStyle = sunG;
-    ctx.fillRect(0, 0, w, h);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
 
-    // Wrapping puffy gouache clouds in cream & soft rose tint
+  private _paintL0Clouds(): THREE.CanvasTexture {
+    const w = 1280;
+    const h = 360;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, w, h);
+
     const clouds = [
-      { x: 180, y: 170, s: 1.05 },
-      { x: 520, y: 125, s: 0.88 },
-      { x: 880, y: 195, s: 1.15 },
-      { x: 1120, y: 140, s: 0.78 },
+      { x: 165, y: 175, s: 1.12 },
+      { x: 495, y: 120, s: 0.92 },
+      { x: 845, y: 190, s: 1.18 },
+      { x: 1110, y: 135, s: 0.82 },
     ];
     for (const cl of clouds) {
       this._drawWrapped(w, (ox) => {
         ctx.save();
         ctx.translate(cl.x + ox, cl.y);
         ctx.scale(cl.s, cl.s);
-        ctx.fillStyle = 'rgba(255, 249, 236, 0.68)';
+        // Subtle soft underside shadow
+        ctx.fillStyle = 'rgba(222, 198, 226, 0.38)';
+        ctx.beginPath();
+        ctx.arc(0, 9, 40, 0, Math.PI * 2);
+        ctx.arc(40, -5, 46, 0, Math.PI * 2);
+        ctx.arc(84, 5, 36, 0, Math.PI * 2);
+        ctx.arc(-36, 15, 29, 0, Math.PI * 2);
+        ctx.fill();
+        // Bright sunlit paper cloud face
+        ctx.fillStyle = 'rgba(255, 250, 238, 0.82)';
         ctx.beginPath();
         ctx.arc(0, 0, 38, 0, Math.PI * 2);
         ctx.arc(38, -14, 44, 0, Math.PI * 2);
@@ -278,7 +522,26 @@ export class PainterlyBotanicalStage {
     const ctx = c.getContext('2d')!;
     ctx.clearRect(0, 0, w, h);
 
-    const drawHillWave = (baseY: number, amp1: number, amp2: number, phase: number, color: string) => {
+    const drawHillWave = (
+      baseY: number,
+      amp1: number,
+      amp2: number,
+      phase: number,
+      color: string,
+      rimColor: string
+    ) => {
+      // Soft top rim highlight mimicking cut cardstock bevel
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 12) {
+        const a = (x / w) * Math.PI * 2;
+        const y = baseY + Math.sin(a * 2 + phase) * amp1 + Math.cos(a * 3 - phase * 0.7) * amp2;
+        if (x === 0) ctx.moveTo(x, y - 3);
+        else ctx.lineTo(x, y - 3);
+      }
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(0, h);
@@ -292,12 +555,11 @@ export class PainterlyBotanicalStage {
       ctx.fill();
     };
 
-    // Three layered colorful rainbow hill bands (violet -> cerulean teal -> emerald mint)
-    drawHillWave(h * 0.56, 48, 22, 0.2, 'rgba(148, 108, 198, 0.78)');
-    drawHillWave(h * 0.67, 40, 18, 1.9, 'rgba(72, 152, 182, 0.84)');
-    drawHillWave(h * 0.77, 30, 15, 3.6, 'rgba(82, 184, 146, 0.90)');
+    drawHillWave(h * 0.56, 48, 22, 0.2, 'rgba(148, 108, 198, 0.84)', 'rgba(235, 212, 255, 0.35)');
+    drawHillWave(h * 0.67, 40, 18, 1.9, 'rgba(72, 152, 182, 0.88)', 'rgba(195, 238, 250, 0.35)');
+    drawHillWave(h * 0.77, 30, 15, 3.6, 'rgba(82, 184, 146, 0.94)', 'rgba(210, 250, 226, 0.35)');
 
-    // Cute distant pastel paper-dot trees scattered along crests (periodic wrap)
+    // Tactile pastel lollipop paper-dot trees scattered along crests
     const farDots = [
       { x: 110, y: 315, r: 24, col: '#F28B82' },
       { x: 260, y: 295, r: 28, col: '#F7C85B' },
@@ -311,15 +573,26 @@ export class PainterlyBotanicalStage {
       this._drawWrapped(w, (ox) => {
         ctx.fillStyle = 'rgba(76, 68, 108, 0.45)';
         ctx.fillRect(d.x + ox - 3, d.y, 6, 65);
+        // Subtle drop shadow under paper circle
+        ctx.fillStyle = 'rgba(34, 24, 52, 0.16)';
+        ctx.beginPath();
+        ctx.arc(d.x + ox + 3, d.y + 4, d.r, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = d.col;
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = 0.82;
         ctx.beginPath();
         ctx.arc(d.x + ox, d.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+        // Tiny warm highlight crescent
+        ctx.fillStyle = 'rgba(255, 250, 232, 0.35)';
+        ctx.beginPath();
+        ctx.arc(d.x + ox - d.r * 0.25, d.y - d.r * 0.25, d.r * 0.45, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1.0;
       });
     }
 
+    this._applyPaperGrain(ctx, w, h, 7711, 0.03);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -334,7 +607,6 @@ export class PainterlyBotanicalStage {
     const ctx = c.getContext('2d')!;
     ctx.clearRect(0, 0, w, h);
 
-    // Rich storybook rainbow tree palette (emerald, gold, coral, turquoise, violet)
     const groves = [
       { x: 145, y: 240, r: 105, cols: ['#3BA673', '#61C27A', '#F2C14E'], tw: 20 },
       { x: 385, y: 295, r: 88, cols: ['#EE7762', '#F7B05B', '#FFD166'], tw: 16 },
@@ -354,7 +626,7 @@ export class PainterlyBotanicalStage {
       this._drawWrapped(w, (ox) => {
         const tx = g.x + ox;
         // Gently tapering warm plum-bark trunk
-        ctx.fillStyle = '#5D465E';
+        ctx.fillStyle = '#5B435D';
         ctx.beginPath();
         ctx.moveTo(tx - g.tw * 0.42, g.y + 35);
         ctx.lineTo(tx + g.tw * 0.42, g.y + 35);
@@ -363,7 +635,17 @@ export class PainterlyBotanicalStage {
         ctx.closePath();
         ctx.fill();
 
-        // Layered matte paper-dot foliage clusters (echoing Rainbow Paper Ecosystem!)
+        // Hanging blossom vine garland beneath canopy
+        ctx.strokeStyle = 'rgba(72, 132, 98, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(tx - g.r * 0.42, g.y + 22);
+        ctx.lineTo(tx - g.r * 0.42, g.y + g.r * 0.92);
+        ctx.moveTo(tx + g.r * 0.40, g.y + 18);
+        ctx.lineTo(tx + g.r * 0.40, g.y + g.r * 0.85);
+        ctx.stroke();
+
+        // Layered matte paper-dot foliage clusters with painted inner drop shadows & top rim highlights
         const count = 9;
         for (let i = 0; i < count; i++) {
           const ang = (i / count) * Math.PI * 2;
@@ -371,20 +653,32 @@ export class PainterlyBotanicalStage {
           const lx = tx + Math.cos(ang) * dist;
           const ly = g.y + Math.sin(ang) * dist * 0.78;
           const lr = g.r * (0.36 + 0.14 * ((i + 1) % 2));
+
+          ctx.fillStyle = 'rgba(28, 22, 42, 0.16)';
+          ctx.beginPath();
+          ctx.arc(lx + 4, ly + 6, lr, 0, Math.PI * 2);
+          ctx.fill();
+
           ctx.fillStyle = g.cols[i % g.cols.length];
-          ctx.globalAlpha = 0.88;
+          ctx.globalAlpha = 0.92;
           ctx.beginPath();
           ctx.arc(lx, ly, lr, 0, Math.PI * 2);
           ctx.fill();
-        }
-        ctx.globalAlpha = 1.0;
 
-        // Subtle blossom accent dots tucked in canopy
+          ctx.strokeStyle = 'rgba(255, 250, 232, 0.30)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(lx, ly, lr - 1.5, Math.PI * 1.05, Math.PI * 1.85);
+          ctx.stroke();
+          ctx.globalAlpha = 1.0;
+        }
+
+        // Tactile blossom accent dots tucked in canopy
         for (let b = 0; b < 5; b++) {
           const bx = tx + (b - 2) * g.r * 0.32;
           const by = g.y + Math.sin(b * 2.1) * g.r * 0.36;
           ctx.fillStyle = '#FFF4D8';
-          ctx.globalAlpha = 0.78;
+          ctx.globalAlpha = 0.85;
           ctx.beginPath();
           ctx.arc(bx, by, 7 + (b % 3) * 2, 0, Math.PI * 2);
           ctx.fill();
@@ -393,12 +687,16 @@ export class PainterlyBotanicalStage {
       });
     }
 
-    // Dense rolling rainbow meadow bushes completely covering every trunk base
+    // Dense rolling rainbow meadow bushes covering every trunk base
     const bushCols = ['#3DA875', '#5FC279', '#8FD16A', '#F4C14F', '#EE7B66', '#4CA9D4', '#A278D2'];
     for (let bx = 24; bx < w; bx += 68) {
       const col = bushCols[Math.floor(rand() * bushCols.length)];
       const br = 48 + rand() * 34;
       this._drawWrapped(w, (ox) => {
+        ctx.fillStyle = 'rgba(24, 34, 42, 0.14)';
+        ctx.beginPath();
+        ctx.arc(bx + ox + 4, h + 1, br, Math.PI, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = col;
         ctx.globalAlpha = 0.96;
         ctx.beginPath();
@@ -407,7 +705,7 @@ export class PainterlyBotanicalStage {
         ctx.globalAlpha = 1.0;
       });
     }
-    // Lower solid emerald meadow ribbon tucking all bush bases seamlessly into the horizon
+
     const rimG = ctx.createLinearGradient(0, h - 56, 0, h);
     rimG.addColorStop(0.0, 'rgba(72, 178, 128, 0.0)');
     rimG.addColorStop(0.55, 'rgba(66, 170, 126, 0.90)');
@@ -415,7 +713,7 @@ export class PainterlyBotanicalStage {
     ctx.fillStyle = rimG;
     ctx.fillRect(0, h - 56, w, 56);
 
-    // Smooth zero-seam bottom fade all the way to alpha 0
+    // Zero-seam bottom fade to alpha 0
     ctx.save();
     ctx.globalCompositeOperation = 'destination-in';
     const bFade = ctx.createLinearGradient(0, h * 0.90, 0, h);
@@ -438,13 +736,11 @@ export class PainterlyBotanicalStage {
     c.height = h;
     const ctx = c.getContext('2d')!;
 
-    // Lush meadow grass base fading smoothly between deep forest emerald & warm sunlit cream-sand trail
-    // Ground plane spans z = -22 (v=0) to z = +20 (v=1); actors stand near z = 0 (v ≈ 0.524)
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0.0, '#36947A');
     g.addColorStop(0.28, '#46AA7E');
     g.addColorStop(0.45, '#68C284');
-    g.addColorStop(0.50, '#F3CA8B'); // Warm sunlit cream-sand storybook path
+    g.addColorStop(0.50, '#F3CA8B');
     g.addColorStop(0.60, '#EAB87D');
     g.addColorStop(0.66, '#6AC182');
     g.addColorStop(0.84, '#43A37C');
@@ -452,14 +748,13 @@ export class PainterlyBotanicalStage {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle matte cardstock grain speckles
+    // Tactile matte cardstock grain speckles
     let seed = 4123;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-
-    for (let i = 0; i < 2200; i++) {
+    for (let i = 0; i < 2400; i++) {
       const x = rand() * w;
       const y = rand() * h;
       const a = 0.04 + rand() * 0.06;
@@ -467,9 +762,23 @@ export class PainterlyBotanicalStage {
       ctx.fillRect(x, y, 2, 2);
     }
 
+    // Dappled warm sunlight pools drifting along the path for effortless speed readability
+    for (let px = 80; px < w; px += 256) {
+      const py = h * (0.54 + Math.sin(px * 0.02) * 0.02);
+      this._drawWrapped(w, (ox) => {
+        const sg = ctx.createRadialGradient(px + ox, py, 8, px + ox, py, 108);
+        sg.addColorStop(0, 'rgba(255, 248, 210, 0.28)');
+        sg.addColorStop(1, 'rgba(255, 248, 210, 0.0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.ellipse(px + ox, py, 118, 36, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
     // Colorful periodic wildflower dots flanking both sides of the sand trail
     const flowerCols = ['#E8624B', '#F2B938', '#45A7D5', '#8D6CC1', '#FFF3D4'];
-    for (let i = 0; i < 52; i++) {
+    for (let i = 0; i < 56; i++) {
       const fx = rand() * w;
       const band = i % 2 === 0 ? 0.36 + rand() * 0.11 : 0.62 + rand() * 0.08;
       const fy = h * band;
@@ -487,13 +796,17 @@ export class PainterlyBotanicalStage {
       });
     }
 
-    // Soft warm stepping stones down center trail for unmistakable scroll readability
+    // Warm beveled stepping stones down center trail
     for (let sx = 64; sx < w; sx += 128) {
       const sy = h * (0.55 + (rand() - 0.5) * 0.025);
       const sw = 28 + rand() * 18;
       const sh = 7 + rand() * 3;
       this._drawWrapped(w, (ox) => {
-        ctx.fillStyle = 'rgba(255, 240, 208, 0.55)';
+        ctx.fillStyle = 'rgba(130, 88, 52, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(sx + ox + 2, sy + 2, sw, sh, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 240, 208, 0.62)';
         ctx.beginPath();
         ctx.ellipse(sx + ox, sy, sw, sh, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -507,14 +820,13 @@ export class PainterlyBotanicalStage {
 
   private _paintL4Foreground(): THREE.CanvasTexture {
     const w = 1536;
-    const h = 320;
+    const h = 340;
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
     const ctx = c.getContext('2d')!;
     ctx.clearRect(0, 0, w, h);
 
-    // Connected, rooted botanical fern fronds & rainbow-silhouette tufts resting flush on y = 0
     const drawFern = (x0: number, len: number, lean: number, color: string) => {
       this._drawWrapped(w, (ox) => {
         const bx = x0 + ox;
@@ -525,7 +837,6 @@ export class PainterlyBotanicalStage {
         const ctrlY = by - len * 0.58;
 
         ctx.save();
-        // Continuous tapering stem so no leaf ever looks detached
         ctx.strokeStyle = color;
         ctx.lineWidth = 7;
         ctx.lineCap = 'round';
@@ -536,7 +847,7 @@ export class PainterlyBotanicalStage {
 
         ctx.fillStyle = color;
         ctx.globalAlpha = 0.94;
-        const steps = 7;
+        const steps = 8;
         for (let i = 1; i <= steps; i++) {
           const u = i / (steps + 0.5);
           const inv = 1 - u;
@@ -589,11 +900,11 @@ export class PainterlyBotanicalStage {
       });
     };
 
-    drawFern(135, 225, 0.44, '#2E7668');
-    drawFern(215, 175, -0.38, '#62407B');
-    drawFern(745, 200, 0.50, '#2E7668');
-    drawFern(1245, 220, -0.44, '#82416E');
-    drawFern(1340, 180, 0.38, '#2E6E6C');
+    drawFern(135, 235, 0.44, '#2E7668');
+    drawFern(215, 185, -0.38, '#62407B');
+    drawFern(745, 210, 0.50, '#2E7668');
+    drawFern(1245, 230, -0.44, '#82416E');
+    drawFern(1340, 190, 0.38, '#2E6E6C');
 
     drawGrassTuft(75, 58, '#368770');
     drawGrassTuft(190, 50, '#583F74');
@@ -608,7 +919,6 @@ export class PainterlyBotanicalStage {
     drawBlossomDot(768, 86, '#45A7D5');
     drawBlossomDot(1266, 96, '#F2B938');
 
-    // Smooth bottom feather fade so grass tufts melt invisibly into the emerald meadow
     ctx.save();
     ctx.globalCompositeOperation = 'destination-in';
     const footFade = ctx.createLinearGradient(0, h - 22, 0, h);
@@ -623,27 +933,155 @@ export class PainterlyBotanicalStage {
     return tex;
   }
 
+  private _paintCornerBranchSilhouette(): THREE.CanvasTexture {
+    const w = 512;
+    const h = 512;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+    ctx.clearRect(0, 0, w, h);
+
+    // Sweeping layered botanical fern branch peeking in from outer bottom-left corner
+    const branch = (x0: number, y0: number, x1: number, y1: number, color: string, leaves: number) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      const cx = (x0 + x1) * 0.5 + 32;
+      const cy = (y0 + y1) * 0.5 - 45;
+      ctx.quadraticCurveTo(cx, cy, x1, y1);
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      for (let i = 1; i <= leaves; i++) {
+        const u = i / (leaves + 0.6);
+        const inv = 1 - u;
+        const px = inv * inv * x0 + 2 * inv * u * cx + u * u * x1;
+        const py = inv * inv * y0 + 2 * inv * u * cy + u * u * y1;
+        const rw = (1 - u * 0.4) * 52;
+        const rh = rw * 0.34;
+        for (const s of [-1, 1]) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(s * 0.72 - 0.55);
+          ctx.beginPath();
+          ctx.ellipse(s * rw * 0.52, 0, rw * 0.62, rh, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    };
+
+    branch(-12, 505, 295, 195, '#2A6360', 7);
+    branch(-18, 495, 200, 125, '#593B6E', 6);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  applyMood(mood: JourneyMoodSample): void {
+    this.skyOverlayMat.uniforms.uTop.value.set(mood.skyTopHex);
+    this.skyOverlayMat.uniforms.uMid.value.set(mood.skyMidHex);
+    this.skyOverlayMat.uniforms.uHorizon.value.set(mood.skyHorizonHex);
+    this.sunHaloMat.opacity = mood.sunHaloOpacity;
+    this.l1Mat.color.set(mood.l1TintHex);
+    this.l2Mat.color.set(mood.l2TintHex);
+    this.l3Mat.color.set(mood.l3TintHex);
+    this.fireflyMat.opacity = mood.fireflyGlow * 0.88;
+    this.moteMat.opacity = 0.42 * (1 - mood.duskFactor * 0.45);
+  }
+
   /**
-   * Advances infinite parallax scroll positions and gently floats colorful bokeh motes.
+   * Advances infinite parallax scroll, wind sway, motes, twilight fireflies,
+   * and deterministic paper-punch particles (dust puffs, laugh petals, sparkles).
    */
-  update(t: number, scrollX = 0): void {
+  update(t: number, scrollX = 0, particleCues: JourneyParticleCue[] = []): void {
     for (const l of this.layers) {
       l.tex.offset.x = (scrollX * l.speed) / l.worldUnitsPerTile;
+      if (l.swayAmp && l.swayFreq) {
+        l.mesh.position.y = l.baseY + Math.sin(t * l.swayFreq) * l.swayAmp;
+      }
     }
+
+    // Gentle breeze sway on outer corner framing branches
+    this.cornerLeft.rotation.z = Math.sin(t * 0.95) * 0.032;
+    this.cornerRight.rotation.z = -Math.sin(t * 0.95 + 0.7) * 0.032;
+
+    // Subtle sky-arch parallax breathing (always stays framed!)
+    this.sunHaloMesh.position.y = 6.2 + Math.sin(t * 0.35) * 0.12;
 
     for (let i = 0; i < this.moteData.length; i++) {
       const m = this.moteData[i];
       const depthSpeed = 0.25 + (m.z + 6.5) * 0.08;
-      // Seamless wrap X inside [-8, +8]
       let mx = m.x - scrollX * depthSpeed + Math.cos(t * m.speed * 2.0 + m.phase) * 0.22;
       mx = ((((mx + 8) % 16) + 16) % 16) - 8;
       const my = m.y + Math.sin(t * m.speed * 3.0 + m.phase) * 0.24;
       this.dummy.position.set(mx, my, m.z);
       this.dummy.scale.setScalar(m.scale);
+      this.dummy.rotation.set(0, 0, 0);
       this.dummy.updateMatrix();
       this.floatingMotes.setMatrixAt(i, this.dummy.matrix);
     }
     this.floatingMotes.instanceMatrix.needsUpdate = true;
+
+    // Update glowing twilight fireflies
+    for (let i = 0; i < this.fireflyData.length; i++) {
+      const f = this.fireflyData[i];
+      const twinkle = 0.5 + 0.5 * Math.sin(t * 3.8 + f.phase);
+      const fx = f.x + Math.sin(t * f.speed + f.phase) * 0.45;
+      const fy = f.y + Math.cos(t * f.speed * 1.3 + f.phase) * 0.28;
+      this.dummy.position.set(fx, fy, f.z);
+      this.dummy.scale.setScalar(f.scale * (0.45 + twinkle * 0.95));
+      this.dummy.rotation.set(0, 0, 0);
+      this.dummy.updateMatrix();
+      this.fireflies.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.fireflies.instanceMatrix.needsUpdate = true;
+
+    // Deterministic paper-punch particle pool derived purely from (t, cues)
+    let pIdx = 0;
+    for (const cue of particleCues) {
+      const count = cue.kind === 'dust' ? 8 : 6;
+      for (let k = 0; k < count && pIdx < this.particleCount; k++) {
+        const life = ((t * (cue.kind === 'dust' ? 1.85 : 1.35) + k * (1 / count)) % 1.0);
+        const angle = (k / count) * Math.PI * 2 + cue.x * 1.7;
+        const fade = Math.sin(life * Math.PI) * cue.intensity;
+        let px = cue.x;
+        let py = cue.y;
+        let scale = fade * 0.85;
+        if (cue.kind === 'dust') {
+          px += Math.cos(angle) * (0.10 + life * 0.42) - life * 0.18;
+          py += Math.abs(Math.sin(angle)) * (0.04 + life * 0.22);
+          scale = fade * (0.55 + life * 0.95);
+          this.particles.setColorAt(pIdx, this.dustColor);
+        } else if (cue.kind === 'petal') {
+          px += Math.cos(angle + t * 0.8) * (0.18 + life * 0.62);
+          py += life * 0.58 + Math.sin(life * Math.PI * 2) * 0.08;
+          scale = fade * 0.68;
+          this.particles.setColorAt(pIdx, this.petalPalette[k % this.petalPalette.length]);
+        } else {
+          px += Math.cos(angle) * (0.28 + life * 0.55);
+          py += Math.sin(angle) * (0.22 + life * 0.35);
+          scale = fade * 0.52;
+          this.particles.setColorAt(pIdx, this.petalPalette[(k + 1) % this.petalPalette.length]);
+        }
+        this.dummy.position.set(px, py, cue.z);
+        this.dummy.scale.setScalar(Math.max(0.001, scale));
+        this.dummy.rotation.set(0, 0, t * 2.0 + k);
+        this.dummy.updateMatrix();
+        this.particles.setMatrixAt(pIdx, this.dummy.matrix);
+        pIdx++;
+      }
+    }
+    for (let i = pIdx; i < this.particleCount; i++) {
+      this.dummy.scale.setScalar(0);
+      this.dummy.updateMatrix();
+      this.particles.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.particles.instanceMatrix.needsUpdate = true;
+    if (this.particles.instanceColor) this.particles.instanceColor.needsUpdate = true;
   }
 
   dispose(): void {
